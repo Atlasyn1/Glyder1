@@ -1,0 +1,6 @@
+{
+  "name": "ChordCode",
+  "description": "Your entire development world. One workspace. A unified developer environment integrating code editing, real terminal execution, live browser preview, runtime and dependency management, Git, API Studio, SQLite Database Studio, Visual Architecture Studio, Developer Toolbox, and AI coding assistance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

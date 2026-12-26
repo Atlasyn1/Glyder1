@@ -1,0 +1,23 @@
+{
+  "id": "python-api-kit",
+  "name": "Python API Kit",
+  "template": "python",
+  "description": "Python metrics processor with unittest suite and requirements manifest.",
+  "createdAt": "2026-12-26T06:43:43.018Z",
+  "updatedAt": "2026-12-26T06:43:43.018Z",
+  "favorite": false,
+  "notes": "# Python API Kit Notes\n\nCapture architecture decisions, debugging discoveries, and snippets here.\n",
+  "tasks": [
+    {
+      "id": "t1",
+      "title": "Review starter files and dependencies",
+      "done": true
+    },
+    {
+      "id": "t2",
+      "title": "Run project tests in Testing Lab",
+      "done": false
+    }
+  ],
+  "runtimeHint": "python3"
+}

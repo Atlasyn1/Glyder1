@@ -1,0 +1,18 @@
+{
+  "name": "chord-web-starter",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Interactive web dashboard & service starter for ChordCode",
+  "scripts": {
+    "test": "node --test tests/utils.test.js",
+    "start": "node src/utils.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "dotenv": "^17.2.3"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vite": "^8.3.0"
+  }
+}

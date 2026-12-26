@@ -1,0 +1,1706 @@
+DUDEEEEE! 🔥 This could become one of the biggest products in the entire CHORD ecosystem.
+
+I don't want ChordCode to become another VS Code clone with a different logo.
+
+I want us to think bigger.
+
+**ChordCode should be an independent, downloadable developer workspace that brings coding, execution, debugging, dependency management, documentation, API testing, databases and project management together.**
+
+A developer should be able to install ChordCode, open a project and do almost everything without constantly switching between VS Code, Chrome, Postman, terminals, package managers and documentation websites.
+
+# **1. The vision: CHORD CODE**
+
+[1DevTool 集成了浏览器、API工具、数据库等9大开发工具的一站式多项目... - All here AI工具导航 | All here AI](https://images.openai.com/static-rsc-4/Dax35jffZ5vt1c0ZUuEgAzC1DTN2wpmdgwF8zt-fdixPcFDAulQ8PI8ccfT6XSD4z9O4aXdBTWJomSP0alesMu0ns0lIGby1lATi3j83u4kaxZIt0j_qa4mOQwgtsgjJAZ4HmwN9esqZJhI-d9PFqbQueD_dLkC-jRFW8aJg95c?purpose=inline)
+
+[allhereai.com](https://www.allhereai.com/products/1devtool?utm_source=chatgpt.com)
+
+# **ChordCode**
+
+## **Your entire development world. One workspace.**
+
+Code. Run. Debug. Explore. Build. Ship.
+
+Independent desktop application
+
+The core idea:
+
+A developer shouldn't have to install 15 different applications just to build one project.
+
+ChordCode should provide:
+
+- A powerful code editor.
+- Integrated terminals.
+- Built-in browser.
+- Browser developer tools.
+- Console and debugging.
+- Programming language management.
+- Dependency management.
+- Git and GitHub.
+- Database tools.
+- API testing.
+- Project management.
+- Documentation.
+- AI development assistance.
+- Deployment workflows.
+
+And importantly, it should work as a **standalone desktop application**, not depend on opening a browser tab.
+
+## **2. The overall application architecture**
+
+# **CHORDCODE**
+
+Unified developer workspace
+
+**Code Editor**
+
+Multi-language IDE
+
+**Terminal**
+
+Integrated shell
+
+**Browser**
+
+Live preview and DevTools
+
+**Debugger**
+
+Breakpoints and inspection
+
+**Dependencies**
+
+Packages and runtimes
+
+**Git**
+
+Version control
+
+**Database**
+
+SQL and data tools
+
+**API Studio**
+
+Requests and testing
+
+**Projects**
+
+Workspace management
+
+**AI Assistant**
+
+Coding assistance
+
+# **3. The features that ChordCode should have**
+
+Here is how I would divide the product into modules.
+
+## **A. The coding workspace**
+
+[Tempest — A macOS Workspace for AI-Assisted Development](https://images.openai.com/static-rsc-4/VbQCbzdFjswZyyMjpWVKv-3_W1ZL0dqwOKBORWi1_uA9WVTapdSvomPAQ90VfriQ7OUTEgbmKOdQa9mhb5N_vXxVSdCF-OTeoQTbRYkGqGtOovn3I4b3JoVRhjyWixfkUgr8W-x2LaxdPQJZ62uyMhIrfa0hMB5E9D5U8RobJcI?purpose=inline)
+
+[gotempest.net](https://gotempest.net/?utm_source=chatgpt.com)
+
+This is the heart of ChordCode.
+
+Features:
+
+- Monaco Editor or another mature code editor engine.
+- Syntax highlighting.
+- IntelliSense and autocomplete.
+- Code formatting.
+- Multiple tabs.
+- Split editor.
+- Multiple files and folders.
+- File explorer.
+- Search across project.
+- Find and replace.
+- Go to definition.
+- Rename symbols.
+- Code folding.
+- Multiple cursors.
+- Keyboard shortcuts.
+- Custom themes.
+- Font and editor settings.
+- Autosave and recovery.
+- Workspace profiles.
+
+Support languages such as:
+
+Java, Python, JavaScript, TypeScript, C, C++, C#, Go, Rust, PHP, Ruby, Kotlin, HTML, CSS, SQL, JSON, YAML and Markdown.
+
+Don't implement language intelligence from scratch. Integrate established language servers and extensions.
+
+## **B. Built-in browser and developer tools**
+
+[Opening DevTools and the DevTools browser - Microsoft Edge Developer documentation | Microsoft Learn](https://images.openai.com/static-rsc-4/0rmT0d_2IWYIUJmQXkX-hxWpunxPch5HBs0ydRvazJFewU5RpDgvN3V5XPhxymyC1lo76R6495CakF1vzwXXy2aOG5a9VYSjzBipb7zfwuydFmhozuLT3B1iwEyfAXJy0wT0I9jSxsyAF5e5bQIEZR4t7caiD6MosanXc9PdG6Y?purpose=inline)
+
+[learn.microsoft.com](https://learn.microsoft.com/ko-kr/microsoft-edge/visual-studio-code/microsoft-edge-devtools-extension/open-devtools-and-embedded-browser?utm_source=chatgpt.com)
+
+This is one of the most important differentiators.
+
+Imagine a developer running a React application.
+
+They can see their application directly inside ChordCode.
+
+Include:
+
+- Integrated Chromium-based browser.
+- Multiple browser tabs.
+- Localhost preview.
+- Responsive mobile preview.
+- Desktop and tablet preview.
+- Browser refresh.
+- Inspect element.
+- DOM inspector.
+- CSS inspector.
+- Console.
+- Network requests.
+- Application storage.
+- Local storage viewer.
+- Cookies viewer.
+- Screenshots.
+- Error reporting.
+- Console filtering.
+
+**The killer feature:** Clicking an error in the browser console should take the developer directly to the relevant source file and line in the editor whenever source mapping permits.
+
+The embedded browser must have proper security isolation, permission controls and separate project sessions.
+
+## **C. Integrated terminal**
+
+[Dear JetBrains. Don't mess with your UI.](https://images.openai.com/static-rsc-4/8JIjNyl3NBQFlXIck4cC4RofUm5v3rZcsT2AAPifOij4JMp9QbeB6ek9wxZxUHninbAGrXyeRwxPn4LXPlWGJpFntUsnT0Q26wRu9TBB4D5nYhc7LlVYUYzDC7T4t5f2sfuavkwn-YXlM1cbFumVJ4DkK-pljUMQxkNexR2L3cE?purpose=inline)
+
+[neil.computer](https://neil.computer/notes/dear-jetbrains-dont-mess-with-your-ui/?utm_source=chatgpt.com)
+
+Include a real terminal, not a simulated console.
+
+Support:
+
+- Multiple terminal tabs.
+- PowerShell.
+- Command Prompt.
+- Bash.
+- Zsh where available.
+- Terminal split panes.
+- Command history.
+- Custom shell profiles.
+- Working-directory management.
+- Environment variables.
+- Copy and paste.
+- Search terminal output.
+- Process management.
+
+Allow developers to run:
+
+```bash
+npm install
+npm run dev
+python main.py
+javac Main.java
+java Main
+git status
+mvn clean install
+```
+
+Terminal processes must continue running while the developer switches between application panels.
+
+## **D. Language and runtime manager**
+
+[Node.js Best Partner for Seamless Development Flow - ServBay - The best local PHP Python Node.js MySQL PostgreSQL Ollama web development environment](https://images.openai.com/static-rsc-4/tkJeyLOBIWHR4_7A3RW5C6oCMH8QG98vsM__dyjOOLilfRdKdPVF67cxtVbvJClrkVKzvKKKLxGHnHd0QSkVTJcjoNunKLdB0NEOBHv6HzNH6-g463qITMooanvSnzLRgF0HspwH7LzwJ6ztTLngXHFKMi5Fb_wDIUtNKjAXEZk?purpose=inline)
+
+[servbay.com](https://www.servbay.com/features/nodejs?utm_source=chatgpt.com)
+
+This is a major feature.
+
+Create a dedicated **Runtime Manager**.
+
+Developers should be able to discover, install, update and manage programming environments.
+
+Support:
+
+| Language   | Runtime and tools                |
+| ---------- | -------------------------------- |
+| Java       | JDK, JRE, Maven, Gradle          |
+| Python     | Python, pip, venv, Poetry        |
+| JavaScript | Node.js, npm, pnpm, yarn         |
+| TypeScript | TypeScript compiler              |
+| C/C++      | GCC, Clang, MSVC where supported |
+| C#         | .NET SDK                         |
+| Go         | Go toolchain                     |
+| Rust       | Rustup, Cargo                    |
+| PHP        | PHP, Composer                    |
+| Ruby       | Ruby, Bundler                    |
+
+Important functionality:
+
+- Detect already-installed runtimes.
+- Display installed versions.
+- Install selected versions.
+- Update runtimes.
+- Uninstall runtimes.
+- Manage environment variables.
+- Configure PATH.
+- Switch project runtime versions.
+- Detect missing dependencies.
+- Show installation logs.
+- Handle failed installations.
+- Allow manual runtime paths.
+
+For example:
+
+A developer opens a Java project.
+
+ChordCode detects that no compatible JDK is available.
+
+It displays:
+
+"Java Development Kit not found."
+
+Actions:
+
+- Install recommended JDK.
+- Select existing JDK.
+- Configure manually.
+
+After installation, automatically configure the project environment.
+
+Never silently change global PATH or overwrite an existing runtime. Ask for permission and support project-local configuration.
+
+## **E. Dependency and package manager**
+
+[Package management | Juno](https://images.openai.com/static-rsc-4/yUi5CQx5AHwhYOlLeG3xKZtMaiqCH7NNQ06cMUpUcb-z4UTJCLu0gOr5SSj5KeVcdSV_Etd7O9_JDbEzCHrbdZXOBtefqTetEbDral4UAaW1TCWre_XnwYUxqYXV1zUY9x-JL5Sj6A6fDlIhjYCuSe5I1Wpc-JOI9oNpo5szEPE?purpose=inline)
+
+[juno.sh](https://juno.sh/juno-package-manager/?utm_source=chatgpt.com)
+
+I particularly want this to be excellent.
+
+Create a central dependency management interface.
+
+For Java:
+
+- Maven.
+- Gradle.
+- pom.xml.
+- build.gradle.
+- Dependency versions.
+- Transitive dependency inspection.
+
+For Python:
+
+- pip.
+- requirements.txt.
+- pyproject.toml.
+- Poetry.
+- Virtual environments.
+
+For JavaScript:
+
+- npm.
+- pnpm.
+- yarn.
+- package.json.
+- package-lock.json.
+
+For Rust:
+
+\- Cargo.toml.
+
+Features:
+
+- Search packages.
+- View package versions.
+- Install packages.
+- Remove packages.
+- Update packages.
+- Detect vulnerabilities.
+- Show dependency trees.
+- Resolve conflicts.
+- Detect outdated packages.
+- View dependency sizes.
+- Explain installation errors.
+- Manage project environments.
+
+Add a dependency visualiser showing which packages depend on one another.
+
+## **F. Debugging centre**
+
+[1CC1000 - Information Systems and Programming - Lab: A tour of Visual Studio Code](https://images.openai.com/static-rsc-4/8h6nPXorZLVzCXK398ARyfsyOEQozf0fGIZLUavok47n1cBN5WSkoxiSk5GT0FdKsBCW7ZNXhNeoFxOTT6rwjWMP_xo6t3_XRWyyyqPU8n8T517mgLTm4oYp8uLxX5wLhyKJuT6BgVCoHu3NhImJ-RfCpvc8BvfAFNu-aWeMnNc?purpose=inline)
+
+[wdi.centralesupelec.fr](https://wdi.centralesupelec.fr/1CC1000/VSCodeTour?setlang=en\&utm_source=chatgpt.com)
+
+Create a dedicated debugging experience.
+
+Features:
+
+- Breakpoints.
+- Conditional breakpoints.
+- Step over.
+- Step into.
+- Step out.
+- Continue.
+- Pause.
+- Call stack.
+- Variable inspector.
+- Watch expressions.
+- Exception breakpoints.
+- Debug console.
+- Thread inspection where supported.
+
+Support language-specific debugging through established debugger adapters.
+
+When an application crashes, show a readable error explanation and relevant source location.
+
+## **G. API Studio**
+
+[PostPilot - Test APIs, Query Databases, Inspect Data. One Workspace. No Cloud.](https://images.openai.com/static-rsc-4/dia4DEvL0x8YBbIEEF0LOAzpDnjdFluRdrNueoUWlW6d42mHSLlwuYeJp9dQjX0OUMrK_PDBc34ffN24RdyMgFZctlGeGoQjXNHoJ1AxImYFc9KP0WQ6FRYuTwqNvWH2E5znWqh0n0xmOWUDQHbfDgCbrkX587RQVDib_WnHwPE?purpose=inline)
+
+[postpilot.dev](https://www.postpilot.dev/?utm_source=chatgpt.com)
+
+Don't make developers install a separate API testing application for basic API work.
+
+Build a complete API workspace.
+
+Features:
+
+- GET, POST, PUT, PATCH, DELETE.
+- Headers.
+- Query parameters.
+- Request body.
+- JSON editor.
+- Authentication.
+- Bearer tokens.
+- Basic authentication.
+- Environment variables.
+- Response viewer.
+- Status codes.
+- Response timing.
+- Request history.
+- Collections.
+- API testing.
+- Export and import.
+- OpenAPI specification support.
+
+Include a visual API response inspector.
+
+## **H. Database Studio**
+
+[Best SQL Editor for Mac/Linux/Windows in 2025 | MySQL, PostgreSQL](https://images.openai.com/static-rsc-4/SRlNZC8916uNMSnxI9U0gAcZOimkQFuNxM64-nRCLh62T0TB2yJInlph166jA6iMD2QNHjRCUrQujoDQwkGsSGREpp1blFN0ScpEBkITjhQjoVhmdryA09rfkDbzOEh0U0kPALNDrFI6S0IwNliHJgB_eIRkgmnbpyZc-Jk8Xbo?purpose=inline)
+
+[dbschema.com](https://dbschema.com/blog/dbschema-features/best-sql-editor/?utm_source=chatgpt.com)
+
+Support database connections through configurable drivers.
+
+Initially:
+
+- PostgreSQL.
+- MySQL.
+- SQLite.
+- Microsoft SQL Server.
+
+Features:
+
+- Database explorer.
+- Table viewer.
+- SQL editor.
+- Query execution.
+- Result grids.
+- Schema visualisation.
+- ER diagrams.
+- Index inspection.
+- Table relationships.
+- Import and export.
+- Connection management.
+- Query history.
+
+Make credentials secure and never save database passwords in plaintext.
+
+## **I. Git and GitHub integration**
+
+[DevSpace — Developer Productivity for Windows | Biswajit Panday](https://images.openai.com/static-rsc-4/2TFgDo98Vpw_tEWfPC4ds2uIzsWUvkB0AmYhClohLO2iaIFnTbZKL72CsZgKu8yeLCYXwwWbTNtsjzV-5JmvsusRke2NFZ8MQE2wW2vkG_X6hVWFGNbd3oYjPNguLE0A4WCjUa3Ygo2vItsONaYLSV2YXO4JutcdO1fXZxpxP_g?purpose=inline)
+
+[biswajitpanday.github.io](https://biswajitpanday.github.io/devspace/?utm_source=chatgpt.com)
+
+Include:
+
+- Git status.
+- Commit.
+- Push.
+- Pull.
+- Fetch.
+- Branch creation.
+- Branch switching.
+- Merge.
+- Rebase.
+- Conflict resolution.
+- Diff viewer.
+- Commit history.
+- Stash.
+- Tags.
+- GitHub repository integration.
+- Pull request management.
+- Issue viewing.
+
+Show changes visually, with side-by-side comparisons.
+
+## **J. Project manager**
+
+Developers should be able to manage all their projects from ChordCode.
+
+Include:
+
+- Create project.
+- Open existing project.
+- Recent projects.
+- Favourite projects.
+- Workspace folders.
+- Project templates.
+- Project metadata.
+- Project notes.
+- Tasks.
+- Milestones.
+- Project-specific environment configuration.
+- Project-specific terminal profiles.
+
+Provide templates for:
+
+- Java.
+- Spring Boot.
+- Python.
+- Flask.
+- Django.
+- Node.js.
+- React.
+- Next.js.
+- C++.
+- HTML/CSS/JS.
+- REST APIs.
+
+## **K. AI development assistant**
+
+[8 Best AI Coding Assistants \[Updated March 2026\] | Augment Code](https://images.openai.com/static-rsc-4/GhurDNMvolp8OWCIyPlRcOdP9w_jj_BPpTypPYuQ8OcysnIe3KNV9k71dUyLOU2MWXV_lT0aLBFE3Kt4pYsduZBkaERHCpbbs7UFkPjw7mNgk6FTwl3sAc5GDxE8RBhkI272wrEOEHZbTJKYOvv3gEYWzGbQfjAvGcNtJBko9Kk?purpose=inline)
+
+[augmentcode.com](https://www.augmentcode.com/tools/8-top-ai-coding-assistants-and-their-best-use-cases?utm_source=chatgpt.com)
+
+Build an optional AI assistant.
+
+It should be able to:
+
+- Explain selected code.
+- Generate code.
+- Refactor code.
+- Find bugs.
+- Explain errors.
+- Generate unit tests.
+- Write documentation.
+- Explain dependencies.
+- Suggest performance improvements.
+- Review pull requests.
+- Explain unfamiliar projects.
+- Generate SQL.
+- Help debug API responses.
+
+Add project-aware context with user permission.
+
+Allow developers to choose an AI provider or use their own API key where supported.
+
+Never send source code to an external AI provider without clear consent.
+
+## **L. Documentation centre**
+
+Developers waste a lot of time switching between documentation websites.
+
+Build a documentation workspace.
+
+Features:
+
+- Saved documentation.
+- Project-specific documentation.
+- Markdown viewer.
+- Quick references.
+- Searchable documentation.
+- API references.
+- Java documentation.
+- Python documentation.
+- React documentation.
+- Spring documentation.
+- Package documentation.
+
+Allow developers to save useful documentation links and open them inside the integrated browser.
+
+# **4. Features that could make ChordCode genuinely different**
+
+These are the features I would add to separate it from a conventional IDE.
+
+[Tesseract — Architecture Editor × AI](https://images.openai.com/static-rsc-4/Q5eQ8PB7epPLQHwXMnm1vR62P8aHlZY0M8WjLtNJARoeo74TGujVzfcbL-0-Xmd8sIx7vLmKopTzp174YmMD3_pkI29jN7KBDKnmVM__m0CkcMFGWybiRDUI8QrQoI8IaDfi0hlwLx5ZiKhU6tiKq6ZVyZb9lDLMaZYBqo4A3IU?purpose=inline)
+
+**1. Visual Architecture Studio**
+
+Create system architecture diagrams, sequence diagrams, flowcharts, class diagrams and ER diagrams directly inside projects.
+
+[Error Tracking | Middleware](https://images.openai.com/static-rsc-4/uhj2IyFpwKBOGXr0xtlRVpSe_7U9J4HzlfVraFaGLaolYZZrzm-srAhuXjV-34zF-_a06wu3SuXLwgpAX8XTInVTSpDMBmNlLAHsyNEifVfemdnQLJJs_tCDOQn8S9ArYDVZcw_3gKWZxzGS6U4_z9ZxMCL2TTkfOFGHj6RwygQ?purpose=inline)
+
+**2. Error Intelligence Centre**
+
+Collect errors from the editor, terminal, browser and debugger in one place. Group similar errors and connect them to source files.
+
+[Ozone](https://images.openai.com/static-rsc-4/Erz19DeCeEbXRDfPIa67eAIwLwyLEMyHaHfrPQnVMja54Ypdz9EEC8D3LLErisvKA7jmTrxEMjHgELgkY31SONZJ4tz-QgvWYGpib8EFCHvOStrAZSWh1riUFweKiUJSbVkULo0es9CT23NZc3QnqKDbW0T0hO2uJrrhKGhDEns?purpose=inline)
+
+**3. Visual CI/CD Builder**
+
+Design build, test and deployment pipelines visually, inspect logs and run workflows.
+
+[Top 5 Code Collaboration Tools for Remote Work | by Pieces 🌟 | Pieces for Developers | Medium](https://images.openai.com/static-rsc-4/bNaFx2Eup3j9-B-jj1VsO1TmA-H1ra5XYjnj1yS_HH8GkknNtFn8a23xQytzAUpvMpyhlY671GtYhOABB4AacOIZSDbcJyPgKLME4fwyb3opnxe4gue8NHCHrvDDGgDH7Zuy6SkNCJdzl2NPGPTA7UZ_if0raorZPUVrhuvySmM?purpose=inline)
+
+**4. Developer Toolbox**
+
+JSON formatter, regex tester, Base64 encoder, JWT inspector, timestamp converter, hash utilities, diff checker and more.
+
+[GitHub - oslabs-beta/dockure: Simplifying the containerization process · GitHub](https://images.openai.com/static-rsc-4/htFIabQi81VO2jxKYCpJt_tT_6eQeL82e6kgN9lgNsBl7JyIpvceCwxiLtluhtbRsjiiDoZA-lvhDRAThj6PuCi4hrvWcIalfaKy6B9dHeuT_-gKUDcuPnVfjcQJlLgJjf-PY1OnmFyBHMeboW2An8AmGeEXnqb9v-X0nGC5qOc?purpose=inline)
+
+**5. Environment and Container Studio**
+
+Docker containers, images, volumes, logs and environment configuration through a visual interface.
+
+[Software Testing in 2026: Automation, AI & Human QA](https://images.openai.com/static-rsc-4/NDGSCTUPLZjInQ5mLlPlqNW9V51-iPxEguXhBoJkvXAIPD5DU9mQRNhLCzjkjmXmArDaU6DrKnISYuTsHHHQLv-U0LslLUPjgFgVq3jJswzpXA4Iny5QZrRo9eXUJdDrhRI77MlyUXVacFU_68C8kIMO5qRwpVfc8aKv6kOjaYQ?purpose=inline)
+
+**6. Testing Lab**
+
+Run unit tests, integration tests, inspect coverage, compare test runs and investigate failures.
+
+[HelixNotes | Local Markdown Notes](https://images.openai.com/static-rsc-4/qEaAYudm0AITNz92OOEb5VFQ2AVWRxmw47or_CpdL4z79vq-lYAuyAsYkoWo0dhuB77bMxswCmLNToGd3AkjoNEgazpg8uxw70zq_zWUClsHZYBVjs2sZDnmKKzVN1v1zDMjMfNlUJ8O7fcxEDqtABCRcriHIegN-emI8b5_sSk?purpose=inline)
+
+**7. Developer Notebook**
+
+Save code snippets, technical notes, commands, debugging discoveries and project documentation.
+
+[System User Interface Comparison: 2010 vs 2023 | AI Art Generator | Easy-Peasy.AI](https://images.openai.com/static-rsc-4/KGWb9gSgz_ZWiF0eJ_kzDMC8ZoXcSl7sXqtpOPLzD3qWeYoGCjsKEe9uvuLhAL0V5wdvMAYlTzWnUrgljCn0nuy4adNvglJN4vzoT-jP1bzftb2arvSIBsidf_BuxWB6auYlgTChwrIPBxsX3E_Vg1ZL1vC0-no3R-L5ickE5E0?purpose=inline)
+
+**8. Multi-project Workspace**
+
+Open and manage multiple projects, compare files across projects and switch environments without losing your working context.
+
+## **5. What the actual ChordCode desktop application should look like**
+
+I would design the application with a clean, professional interface.
+
+[Preview Browser | Blueberry Docs](https://images.openai.com/static-rsc-4/hcc4Wz5zEjKdKICICcmhRGMWUSFB0d7uig3BIt_mg1I5X0bZdoKZRUYYczg9FnhOrj1fNK551hZWH8FjglScBzhaL6xcBtXn6w0mhW-Fgw7B2ubVdtT_SeXVO91q-3E0TMurEz4BX0P0Pet5gN-KCrQkC2jTgI8q9wMmQVDn7Vg?purpose=inline)
+
+[meetblueberry.com](https://www.meetblueberry.com/docs/workspace/preview-browser?utm_source=chatgpt.com)
+
+Suggested application layout:
+
+| Area              | Responsibility                                 |
+| ----------------- | ---------------------------------------------- |
+| Left activity bar | Explorer, search, Git, extensions, projects    |
+| Left sidebar      | Selected tool and file navigation              |
+| Centre            | Code editor and multiple tabs                  |
+| Right panel       | Browser, AI, API or documentation              |
+| Bottom panel      | Terminal, console, problems, output            |
+| Top bar           | Project switcher, commands, run and debug      |
+| Status bar        | Language, runtime, Git, errors and environment |
+
+Allow developers to rearrange panels, resize them, open multiple windows and save their own workspace layouts.
+
+### **Important desktop technology decision**
+
+I recommend investigating **Electron + TypeScript + Monaco Editor** as the initial foundation.
+
+- Electron provides a cross-platform desktop shell and Chromium-based browser capabilities.
+- Monaco provides a mature code editing experience.
+- Language Server Protocol provides language intelligence.
+- Debug Adapter Protocol provides debugger integrations.
+- Native PTY processes provide actual terminal sessions.
+- SQLite can store local settings and workspace metadata.
+- Secure external storage can handle credentials.
+
+Tauri is another option if you want a lighter application, but its embedded browser engine differs by operating system. For your built-in browser and DevTools requirements, Electron is a particularly practical starting point.
+
+One important distinction: don't build Java, Python or C++ compilers into the editor itself. ChordCode should discover, install and manage genuine external runtimes and toolchains.
+
+# **6. Complete master prompt for building ChordCode**
+
+This is the prompt I would give your development AI. It includes the product vision, desktop architecture, modules, UI, runtime installation, dependency management and future extensibility.
+
+# BUILD CHORDCODE — THE COMPLETE DEVELOPER WORKSPACE
+
+Act as a world-class developer-tools product architect, senior desktop application engineer, IDE designer, systems engineer and UX specialist.
+
+Build an independent, professional, cross-platform developer application named:
+
+# CHORDCODE
+
+Tagline:
+
+"Your entire development world. One workspace."
+
+Parent company: CHORD.
+
+Product category: Developer tools and software engineering.
+
+ChordCode is an independent desktop application that helps developers write, execute, debug, test, manage and deploy software projects.
+
+This is not a simple code editor.
+
+It should bring the most important developer workflows together into one unified environment.
+
+The application must be downloadable and installable on Windows, macOS and Linux.
+
+It should work independently of a web browser.
+
+Build it as a serious product that developers can use for their actual professional projects.
+
+---
+
+# 1. PRODUCT VISION
+
+Create a unified developer workspace that combines the essential capabilities of:
+
+- VS Code.
+- IntelliJ-style development workflows.
+- Postman.
+- Database clients.
+- Browser developer tools.
+- Git clients.
+- Terminal applications.
+- Dependency managers.
+- Debugging tools.
+- Project management tools.
+
+Do not blindly copy the interface or branding of these products.
+
+Create an original ChordCode identity.
+
+The goal is to reduce the need to constantly switch between applications.
+
+A developer should be able to open one project and access the editor, terminal, browser, debugging, dependencies, APIs, database, documentation and Git from one application.
+
+# 2. TECHNOLOGY ARCHITECTURE
+
+Use a maintainable, modular architecture.
+
+Preferred technology:
+
+Desktop:
+
+- Electron.
+- TypeScript.
+- React.
+- Modern CSS or Tailwind CSS.
+
+Editor:
+
+- Monaco Editor.
+
+Backend within desktop application:
+
+- Node.js services.
+- Secure IPC communication.
+- Modular service architecture.
+
+Terminal:
+
+- Native pseudo-terminal integration.
+
+Language intelligence:
+
+- Language Server Protocol.
+
+Debugging:
+
+- Debug Adapter Protocol.
+
+Browser:
+
+- Embedded Chromium through a secure Electron browser implementation.
+
+Local storage:
+
+- SQLite for workspace metadata and application settings.
+- Secure operating-system credential storage for secrets.
+
+Git:
+
+- Native Git integration.
+
+Use adapters for runtimes, package managers, debuggers and external development tools.
+
+Keep platform-specific implementations separate where required.
+
+Do not put all business logic into a single large application file.
+
+# 3. APPLICATION SHELL AND UI
+
+Create a professional IDE interface.
+
+Main layout:
+
+LEFT ACTIVITY BAR:
+
+- Explorer.
+- Search.
+- Source Control.
+- Run and Debug.
+- Extensions.
+- Runtime Manager.
+- Dependencies.
+- Database.
+- API Studio.
+- Projects.
+- Settings.
+
+LEFT SIDEBAR:\
+Changes based on the selected activity.
+
+CENTRE:
+
+- Code editor.
+- Multiple tabs.
+- Split editors.
+- Project files.
+- Documentation.
+- Architecture diagrams.
+
+RIGHT PANEL:
+
+- Built-in browser.
+- AI assistant.
+- API response inspector.
+- Documentation.
+- Variable inspector.
+
+BOTTOM PANEL:
+
+- Integrated terminal.
+- Output.
+- Debug console.
+- Problems.
+- Test results.
+- Browser console.
+- Network logs.
+
+TOP BAR:
+
+- Application logo.
+- Project selector.
+- Command palette.
+- Run button.
+- Debug button.
+- Layout controls.
+
+STATUS BAR:
+
+- Language.
+- Runtime version.
+- Git branch.
+- Errors and warnings.
+- Environment.
+- Cursor information.
+
+Allow users to resize, rearrange, hide and restore panels.
+
+Allow multiple windows.
+
+Save workspace layouts.
+
+Provide light and dark themes.
+
+# 4. CODE EDITOR
+
+Create a powerful multi-language editor.
+
+Features:
+
+- Syntax highlighting.
+- Autocomplete.
+- IntelliSense.
+- Multiple tabs.
+- Split editors.
+- File explorer.
+- Search across files.
+- Find and replace.
+- Code formatting.
+- Code folding.
+- Go to definition.
+- Rename symbols.
+- Multiple cursors.
+- Error highlighting.
+- Quick fixes.
+- Keyboard shortcuts.
+- Custom fonts.
+- Custom themes.
+- Autosave.
+- File recovery.
+
+Support:\
+Java, Python, JavaScript, TypeScript, C, C++, C#, Go, Rust, PHP, Ruby, Kotlin, HTML, CSS, SQL, JSON, YAML and Markdown.
+
+Use language servers for advanced intelligence.
+
+# 5. INTEGRATED TERMINAL
+
+Create a real terminal system.
+
+Support:
+
+- PowerShell.
+- Command Prompt.
+- Bash.
+- Zsh where available.
+- Multiple terminal tabs.
+- Split terminal.
+- Shell profiles.
+- Command history.
+- Process management.
+- Working-directory management.
+- Environment variables.
+- Copy and paste.
+- Terminal search.
+- Persistent running processes.
+
+Allow developers to run actual system commands.
+
+Examples:
+
+npm install\
+npm run dev\
+python main.py\
+javac Main.java\
+java Main\
+mvn clean install\
+gradle build\
+git status
+
+Do not simulate terminal output.
+
+# 6. BUILT-IN BROWSER
+
+This is a major product feature.
+
+Create a browser integrated into the IDE.
+
+Features:
+
+- Chromium-based rendering.
+- Browser tabs.
+- URL bar.
+- Localhost preview.
+- Browser navigation.
+- Refresh.
+- Back and forward.
+- Responsive device preview.
+- Desktop, tablet and mobile viewport presets.
+- Screenshot capture.
+- Inspect element.
+- DOM inspector.
+- CSS inspector.
+- Console.
+- Network requests.
+- Storage inspection.
+- Cookie viewer.
+- Application storage.
+- Error inspection.
+
+Allow developers to run their applications and view the result directly inside ChordCode.
+
+Example:
+
+A developer runs a React application.
+
+ChordCode detects the local development URL.
+
+The browser panel opens the application automatically.
+
+Allow the developer to inspect the website and debug issues without switching applications.
+
+Connect browser console errors to source locations using source maps wherever possible.
+
+Security:
+
+- Keep the browser sandboxed.
+- Isolate project sessions.
+- Control external navigation.
+- Restrict sensitive permissions.
+- Protect cookies and credentials.
+- Never expose privileged desktop APIs to arbitrary web pages.
+
+# 7. RUNTIME MANAGER
+
+Create a dedicated Runtime Manager.
+
+This is a core ChordCode feature.
+
+Users must be able to discover, install, update, remove and configure programming runtimes.
+
+Support:
+
+JAVA:
+
+- JDK.
+- JRE.
+- Maven.
+- Gradle.
+
+PYTHON:
+
+- Python.
+- pip.
+- venv.
+- Poetry.
+
+JAVASCRIPT:
+
+- Node.js.
+- npm.
+- pnpm.
+- yarn.
+
+C/C++:
+
+- GCC.
+- Clang.
+- MSVC where supported.
+
+C#:
+
+- .NET SDK.
+
+GO:
+
+- Go toolchain.
+
+RUST:
+
+- Rustup.
+- Cargo.
+
+PHP:
+
+- PHP.
+- Composer.
+
+RUBY:
+
+- Ruby.
+- Bundler.
+
+Runtime manager features:
+
+- Detect installed versions.
+- Display runtime details.
+- Install new versions.
+- Update existing versions.
+- Uninstall versions.
+- Select project-specific runtime.
+- Configure environment variables.
+- Configure PATH safely.
+- Detect missing dependencies.
+- Show installation logs.
+- Display installation progress.
+- Recover from installation errors.
+- Select custom installation paths.
+
+Provide a clear visual interface.
+
+Example:
+
+Project opened: Java Application.
+
+Status:
+
+Java JDK not detected.
+
+Actions:
+
+- Install recommended JDK.
+- Select existing JDK.
+- Configure manually.
+
+After installation, automatically configure the selected project.
+
+Never silently modify global system settings.
+
+Request permission for privileged operations.
+
+Verify runtime installation before marking it complete.
+
+Use official distributions or trusted package sources.
+
+# 8. DEPENDENCY MANAGEMENT
+
+Build a comprehensive Dependency Manager.
+
+JAVA:
+
+- Maven.
+- Gradle.
+- pom.xml.
+- build.gradle.
+- Dependency search.
+- Version selection.
+- Transitive dependencies.
+- Dependency updates.
+
+PYTHON:
+
+- pip.
+- requirements.txt.
+- pyproject.toml.
+- Poetry.
+- Virtual environments.
+
+JAVASCRIPT:
+
+- npm.
+- pnpm.
+- yarn.
+- package.json.
+- Lockfiles.
+
+RUST:
+
+- Cargo.toml.
+
+Features:
+
+- Search packages.
+- Install packages.
+- Remove packages.
+- Update packages.
+- View versions.
+- View package metadata.
+- Inspect dependency trees.
+- Identify conflicts.
+- Detect outdated packages.
+- Identify known vulnerabilities.
+- Display package installation logs.
+- Explain dependency errors.
+- Manage project environments.
+
+Create a visual dependency tree.
+
+Show which package depends on another package.
+
+Provide safe update recommendations.
+
+Never automatically make destructive dependency changes without approval.
+
+# 9. DEBUGGING CENTRE
+
+Integrate professional debugging tools.
+
+Features:
+
+- Breakpoints.
+- Conditional breakpoints.
+- Step over.
+- Step into.
+- Step out.
+- Continue.
+- Pause.
+- Call stack.
+- Variable inspector.
+- Watch expressions.
+- Exception breakpoints.
+- Debug console.
+- Thread inspection where supported.
+
+Support Java, Python, JavaScript, TypeScript, C and C++ through appropriate debugger adapters.
+
+Display readable error explanations.
+
+Allow clicking an error to navigate to its source location.
+
+# 10. API STUDIO
+
+Create a complete API testing environment.
+
+Features:
+
+- GET.
+- POST.
+- PUT.
+- PATCH.
+- DELETE.
+
+Support:
+
+- Headers.
+- Query parameters.
+- JSON request body.
+- Form data.
+- Authentication.
+- Bearer tokens.
+- Basic authentication.
+- Environment variables.
+- Response viewer.
+- Status codes.
+- Response timing.
+- Request history.
+- Collections.
+- API tests.
+- Import and export.
+- OpenAPI specifications.
+
+Include a JSON tree viewer and formatter.
+
+Allow saving API collections within projects.
+
+# 11. DATABASE STUDIO
+
+Create a database management workspace.
+
+Support configurable connectors for:
+
+- PostgreSQL.
+- MySQL.
+- SQLite.
+- Microsoft SQL Server.
+
+Features:
+
+- Connection manager.
+- Database explorer.
+- Table explorer.
+- SQL editor.
+- Query execution.
+- Result grids.
+- Schema visualisation.
+- ER diagrams.
+- Index inspection.
+- Table relationships.
+- Query history.
+- Data import.
+- Data export.
+
+Securely store credentials.
+
+Never store database passwords in plaintext.
+
+Warn users before destructive SQL operations.
+
+# 12. GIT AND GITHUB
+
+Integrate source control.
+
+Features:
+
+- Git status.
+- Commit.
+- Push.
+- Pull.
+- Fetch.
+- Branch creation.
+- Branch switching.
+- Merge.
+- Rebase.
+- Conflict resolution.
+- Diff viewer.
+- Commit history.
+- Stash.
+- Tags.
+- GitHub repository integration.
+- Pull requests.
+- Issues.
+
+Provide visual side-by-side diffs.
+
+Allow viewing and resolving merge conflicts.
+
+# 13. PROJECT MANAGEMENT
+
+Create a project workspace manager.
+
+Features:
+
+- New project.
+- Open project.
+- Recent projects.
+- Favourite projects.
+- Multiple workspaces.
+- Project templates.
+- Project notes.
+- Project tasks.
+- Milestones.
+- Project-specific runtimes.
+- Project-specific environment variables.
+- Project-specific terminal profiles.
+
+Templates:
+
+- Java.
+- Spring Boot.
+- Python.
+- Flask.
+- Django.
+- Node.js.
+- React.
+- Next.js.
+- HTML/CSS/JS.
+- C++.
+- REST API.
+- Full-stack applications.
+
+# 14. AI DEVELOPMENT ASSISTANT
+
+Build an optional AI-powered coding assistant.
+
+Features:
+
+- Explain code.
+- Generate code.
+- Refactor code.
+- Find bugs.
+- Explain errors.
+- Generate tests.
+- Review code.
+- Write documentation.
+- Explain dependencies.
+- Suggest optimisations.
+- Generate SQL.
+- Analyse API responses.
+- Understand project structure.
+
+Allow users to configure AI providers and their own API keys where supported.
+
+Provide project-aware context with explicit permission.
+
+Never silently upload project source code to external AI services.
+
+# 15. VISUAL ARCHITECTURE STUDIO
+
+Build an integrated diagram editor.
+
+Support:
+
+- Flowcharts.
+- UML class diagrams.
+- Sequence diagrams.
+- ER diagrams.
+- System architecture diagrams.
+- Component diagrams.
+- Database relationship diagrams.
+- Deployment diagrams.
+
+Allow:
+
+- Drag-and-drop elements.
+- Connectors.
+- Labels.
+- Export to SVG and PNG.
+- Save diagrams in projects.
+- Markdown embedding.
+
+Support Mermaid where appropriate.
+
+# 16. ERROR INTELLIGENCE CENTRE
+
+Unify error information from:
+
+- Editor.
+- Terminal.
+- Browser.
+- Debugger.
+- Build system.
+- Test runner.
+
+Features:
+
+- Error grouping.
+- Stack trace inspection.
+- Source navigation.
+- Error history.
+- Duplicate error detection.
+- Suggested fixes.
+- Error severity.
+- Project-specific logs.
+
+# 17. TESTING LAB
+
+Integrate:
+
+- Unit testing.
+- Integration testing.
+- Test runners.
+- Test discovery.
+- Coverage reporting.
+- Failure analysis.
+- Test history.
+- Test result comparison.
+
+Support common frameworks such as JUnit, pytest, Jest, Vitest and other appropriate ecosystem tools.
+
+# 18. DEVELOPER TOOLBOX
+
+Create a collection of useful developer utilities.
+
+Include:
+
+- JSON formatter.
+- JSON validator.
+- XML formatter.
+- YAML validator.
+- Regex tester.
+- Base64 encoder and decoder.
+- URL encoder and decoder.
+- JWT inspector.
+- Hash calculator.
+- UUID generator.
+- Timestamp converter.
+- Colour converter.
+- Markdown preview.
+- Diff checker.
+- HTTP status reference.
+- Cron expression helper.
+- SQL formatter.
+- HTML formatter.
+- CSS formatter.
+
+Make the tools available offline wherever possible.
+
+# 19. CONTAINER AND ENVIRONMENT STUDIO
+
+Integrate optional Docker support.
+
+Features:
+
+- Container listing.
+- Start and stop containers.
+- Container logs.
+- Image listing.
+- Image inspection.
+- Volume management.
+- Network inspection.
+- Docker Compose support.
+- Environment variables.
+
+Detect whether Docker is installed.
+
+Do not assume the user has Docker running.
+
+# 20. DOCUMENTATION AND NOTEBOOK
+
+Create a developer knowledge workspace.
+
+Include:
+
+- Markdown notes.
+- Code snippets.
+- Project documentation.
+- Saved URLs.
+- Technical references.
+- Documentation browser.
+- Searchable notes.
+- Quick command library.
+- Project-specific notebooks.
+
+Allow developers to save useful information within each project.
+
+# 21. EXTENSION ECOSYSTEM
+
+Build an extensible plugin architecture.
+
+Allow future extensions for:
+
+- Programming languages.
+- Themes.
+- Debuggers.
+- Formatters.
+- Frameworks.
+- AI providers.
+- Database drivers.
+- Deployment platforms.
+- Developer utilities.
+
+Provide extension management:
+
+- Browse.
+- Install.
+- Disable.
+- Update.
+- Uninstall.
+
+Use permissions and sandboxing for extensions.
+
+Do not execute untrusted extensions with unrestricted system privileges.
+
+# 22. APPLICATION SETTINGS
+
+Create complete settings.
+
+Include:
+
+- Appearance.
+- Themes.
+- Fonts.
+- Editor preferences.
+- Keyboard shortcuts.
+- Terminal profiles.
+- Runtime paths.
+- Dependency settings.
+- Browser settings.
+- Git settings.
+- AI settings.
+- Notifications.
+- Workspace layouts.
+- Storage.
+- Privacy.
+- Security.
+
+Allow exporting and importing settings.
+
+# 23. CROSS-PLATFORM DESKTOP DISTRIBUTION
+
+Create installable desktop releases for:
+
+Windows:
+
+- Installer.
+- Executable.
+- Application shortcuts.
+- Update mechanism.
+
+macOS:
+
+- Appropriate application package.
+- Signing and notarisation support.
+
+Linux:
+
+- AppImage.
+- Deb.
+- RPM where supported.
+
+Provide:
+
+- Application icon.
+- Version management.
+- Auto-update mechanism.
+- Release notes.
+- Crash recovery.
+- Uninstall support.
+
+The application must be usable without a web browser.
+
+# 24. SECURITY AND STABILITY
+
+Implement:
+
+- Secure IPC.
+- Context isolation.
+- Sandboxed browser.
+- Restricted navigation.
+- Secure credential storage.
+- File-system permission controls.
+- Safe terminal process handling.
+- Workspace access controls.
+- Dependency source verification.
+- Extension permissions.
+- Crash recovery.
+- Process cleanup.
+
+Commands must be executed only with appropriate user consent.
+
+Never execute arbitrary AI-generated shell commands without user approval.
+
+Do not expose sensitive environment variables to browser content.
+
+# 25. DESIGN EXPECTATIONS
+
+Build a premium developer application.
+
+Design characteristics:
+
+- Professional.
+- Minimal.
+- Highly usable.
+- Fast.
+- Clean.
+- Consistent.
+- Customisable.
+
+Avoid:
+
+- Generic admin dashboard aesthetics.
+- Excessive animations.
+- Cluttered panels.
+- Oversized buttons.
+- Excessive gradients.
+- Unnecessary glassmorphism.
+
+Support both light and dark themes.
+
+Make the interface responsive to different desktop screen sizes.
+
+# 26. DEVELOPMENT ROADMAP
+
+Do not attempt to implement everything as one unfinished prototype.
+
+Build in stages.
+
+PHASE 1:
+
+- Desktop shell.
+- Editor.
+- File explorer.
+- Terminal.
+- Project manager.
+- Run and build system.
+
+PHASE 2:
+
+- Runtime manager.
+- Java support.
+- Python support.
+- JavaScript and TypeScript support.
+- Dependency manager.
+
+PHASE 3:
+
+- Built-in browser.
+- Browser console.
+- Debugging.
+- Source navigation.
+- Live preview.
+
+PHASE 4:
+
+- Git.
+- API Studio.
+- Database Studio.
+- Testing Lab.
+
+PHASE 5:
+
+- AI assistant.
+- Architecture Studio.
+- Developer Toolbox.
+- Documentation.
+
+PHASE 6:
+
+- Extension ecosystem.
+- Cross-platform installers.
+- Auto-updates.
+- Performance.
+- Security testing.
+
+# 27. FINAL REQUIREMENTS
+
+This must be a real desktop application.
+
+Do not create a static website pretending to be an IDE.
+
+Do not simulate terminal output.
+
+Do not fake runtime installations.
+
+Do not fake dependency management.
+
+Do not claim that a debugger works without implementing a real debugger integration.
+
+Do not show fake database connections.
+
+Do not create buttons without working functionality.
+
+Every module must be connected to real services or clearly marked as planned.
+
+Prioritise stability, security, performance and a professional user experience.
+
+Create an extensible foundation so that new languages, runtimes, package managers and tools can be added later.
+
+FINAL PRODUCT IDENTITY:
+
+CHORDCODE
+
+"Your entire development world. One workspace."
+
+A CHORD PRODUCT.
+
+# **7. My recommended development priorities**
+
+Dude, one warning: building all of this at once would be a massive engineering project. Don't ask an AI coding agent to generate 30 modules simultaneously and expect a reliable application.
+
+Here is the order I'd actually follow:
+
+## **ChordCode development roadmap**
+
+1. First release
+
+   **Core IDE**
+
+   Editor, file explorer, terminal, project creation, Java/Python/Node runtime support.
+2. Second release
+
+   **Developer environment**
+
+   Dependency manager, debugging, integrated browser and console.
+3. **Third release**
+
+   Git, API Studio, Database Studio and testing.
+4. **Fourth release**
+
+   AI assistant, architecture diagrams, notebook and developer toolbox.
+5. **Fifth release**
+
+   Extension ecosystem, advanced deployment workflows and team collaboration.
+
+## **8. Three features I would make ChordCode famous for**
+
+These are the features I'd give the strongest product attention.
+
+Signature feature 01
+
+# **One-click project environment**
+
+A developer opens a project. ChordCode detects its language, dependencies and required runtime, then helps configure the complete development environment.
+
+No more manually hunting for missing JDKs, Python versions or package managers.
+
+Signature feature 02
+
+# **Unified debugging**
+
+Browser errors, terminal failures, build problems and debugger output appear in one Error Intelligence Centre.
+
+Click an error, inspect the cause, jump to the code and investigate.
+
+Signature feature 03
+
+# **Visual developer workspace**
+
+Code editor, browser, terminal, API requests, database and architecture diagrams in one configurable workspace.
+
+A developer can create their own environment instead of constantly switching applications.
+
+## **9. One decision I want you to make**
+
+**1. Which operating system should we target first?**
+
+Windows first, then macOS and Linux
+
+All three from the beginning
+
+Windows only initially
+
+**2. Who should ChordCode serve?**
+
+Students and professional developers
+
+Professional software engineers
+
+Beginners through advanced developers
+
+**3. What should its design feel like?**
+
+Premium dark and light developer workspace
+
+Minimal and distraction-free
+
+Highly customisable professional IDE
+
+Define ChordCode architecture
+
+**My personal vision:** ChordCode should become the flagship developer product of CHORD. Logic30 teaches people to code, InsideCode teaches them developer workflows, and ChordCode becomes the place where they actually build software.
+
+That's a much stronger ecosystem than simply creating another code editor.

@@ -1,0 +1,53 @@
+{
+  "title": "ChordCode Web System",
+  "nodes": [
+    {
+      "id": "n1",
+      "label": "Browser Preview",
+      "kind": "client",
+      "x": 60,
+      "y": 120
+    },
+    {
+      "id": "n2",
+      "label": "API Gateway",
+      "kind": "service",
+      "x": 300,
+      "y": 120
+    },
+    {
+      "id": "n3",
+      "label": "SQLite Store",
+      "kind": "database",
+      "x": 560,
+      "y": 60
+    },
+    {
+      "id": "n4",
+      "label": "Gemini Assistant",
+      "kind": "ai",
+      "x": 560,
+      "y": 200
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "n1",
+      "to": "n2",
+      "label": "REST / JSON"
+    },
+    {
+      "id": "e2",
+      "from": "n2",
+      "to": "n3",
+      "label": "SQL Queries"
+    },
+    {
+      "id": "e3",
+      "from": "n2",
+      "to": "n4",
+      "label": "Server Prompt"
+    }
+  ]
+}

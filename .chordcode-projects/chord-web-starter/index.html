@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chord Release Board</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <h1>Chord Release Board</h1>
+        <p class="subtitle">Live browser preview wired directly to ChordCode DevTools &amp; Console</p>
+      </div>
+      <button id="add-btn" class="primary">Add Release Note</button>
+    </header>
+
+    <section class="metrics">
+      <div class="metric">
+        <span class="label">Active Builds</span>
+        <strong id="metric-builds">3</strong>
+      </div>
+      <div class="metric">
+        <span class="label">Tests Passing</span>
+        <strong id="metric-tests">98.4%</strong>
+      </div>
+      <div class="metric">
+        <span class="label">Open Issues</span>
+        <strong id="metric-issues">2</strong>
+      </div>
+    </section>
+
+    <section class="board">
+      <h2>Recent Activity</h2>
+      <ul id="feed"></ul>
+    </section>
+
+    <footer class="actions">
+      <button id="log-info" class="ghost">Log Info Event</button>
+      <button id="trigger-err" class="danger">Test Source Error Jump</button>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

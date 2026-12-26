@@ -1,0 +1,28 @@
+{
+  "id": "chord-web-starter",
+  "name": "Chord Web Starter",
+  "template": "web",
+  "description": "Live web dashboard with Node unit tests, SQLite schema, and architecture blueprint.",
+  "createdAt": "2026-12-26T06:43:42.314Z",
+  "updatedAt": "2026-12-26T06:43:42.315Z",
+  "favorite": true,
+  "notes": "# Engineering Notebook\n\n## Architecture Decisions\n- Keep all secrets and AI calls server-side behind Express endpoints.\n- Use `node:sqlite` for zero-config local database querying.\n\n## Useful Commands\n- `node --test tests/utils.test.js`\n- `git status && git log -n 5 --oneline`\n",
+  "tasks": [
+    {
+      "id": "t1",
+      "title": "Customize Release Board layout in styles.css",
+      "done": false
+    },
+    {
+      "id": "t2",
+      "title": "Verify all unit tests pass in Testing Lab",
+      "done": true
+    },
+    {
+      "id": "t3",
+      "title": "Document API contracts in API Studio",
+      "done": false
+    }
+  ],
+  "runtimeHint": "node"
+}
