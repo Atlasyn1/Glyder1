@@ -289,31 +289,137 @@ export function buildBrowserBridgeScript(): string {
         return { localStorage: ls, sessionStorage: ss, cookies: ck, title: document.title || '', url: String(location.href || ''), viewport: window.innerWidth + '×' + window.innerHeight };
       }
 
-      // Chrome DevTools REPL & Inspector message listener
+      // Chrome DevTools REPL & Inspector message listener (persistent global scope!)
       window.$_ = undefined;
+      window.__glyderUserVars = [];
+
+      function installDevToolsHelpers() {
+        if (typeof window.$ !== 'function') {
+          window.$ = function (sel, root) { return (root || document).querySelector(sel); };
+        }
+        if (typeof window.$$ !== 'function') {
+          window.$$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+        }
+        window.dir = function (obj) { console.log(obj); return undefined; };
+        window.keys = function (obj) { return obj && typeof obj === 'object' ? Object.keys(obj) : []; };
+        window.values = function (obj) { return obj && typeof obj === 'object' ? Object.values(obj) : []; };
+        window.clear = function () { send({ type: 'consoleClear' }); return undefined; };
+        window.copy = function (v) {
+          send({ type: 'copyToClipboard', text: serializeValue(v, 0).text });
+          return 'Copied to clipboard';
+        };
+      }
+
+      function trackUserVar(name) {
+        if (name && window.__glyderUserVars.indexOf(name) === -1) {
+          window.__glyderUserVars.push(name);
+          if (window.__glyderUserVars.length > 80) window.__glyderUserVars.shift();
+        }
+      }
+
+      function rewriteTopLevelDecls(src) {
+        // Track brace depth (ignoring strings/comments) and only rewrite top-level decls (depth === 0)
+        var lines = src.split('\\n');
+        var depth = 0;
+        var out = [];
+        for (var li = 0; li < lines.length; li++) {
+          var line = lines[li];
+          if (depth === 0) {
+            var mVar = line.match(/^(\\s*)(?:var|let|const)\\s+([a-zA-Z_$][\\w$]*)\\s*=/);
+            var mBare = line.match(/^(\\s*)(?:var|let)\\s+([a-zA-Z_$][\\w$]*)\\s*;?\\s*$/);
+            var mFn = line.match(/^(\\s*)(async\\s+)?function\\s+([a-zA-Z_$][\\w$]*)\\s*\\(/);
+            var mCls = line.match(/^(\\s*)class\\s+([a-zA-Z_$][\\w$]*)/);
+            if (mVar) {
+              trackUserVar(mVar[2]);
+              line = line.replace(/^(\\s*)(?:var|let|const)\\s+([a-zA-Z_$][\\w$]*)\\s*=/, '$1globalThis.$2 =');
+            } else if (mBare) {
+              trackUserVar(mBare[2]);
+              line = mBare[1] + 'if (!("' + mBare[2] + '" in globalThis)) globalThis.' + mBare[2] + ' = undefined;';
+            } else if (mFn) {
+              trackUserVar(mFn[3]);
+              line = line.replace(/^(\\s*)(async\\s+)?function\\s+([a-zA-Z_$][\\w$]*)\\s*\\(/, '$1globalThis.$3 = $2function $3(');
+            } else if (mCls) {
+              trackUserVar(mCls[2]);
+              line = line.replace(/^(\\s*)class\\s+([a-zA-Z_$][\\w$]*)/, '$1globalThis.$2 = class $2');
+            }
+          }
+          // Update brace depth conservatively (skipping single/double quoted literals)
+          var inStr = null;
+          for (var ci = 0; ci < line.length; ci++) {
+            var ch = line[ci];
+            var next = line[ci + 1];
+            if (inStr) {
+              if (ch === '\\\\') { ci++; continue; }
+              if (ch === inStr) inStr = null;
+              continue;
+            }
+            if (ch === '/' && next === '/') break;
+            if (ch === '"' || ch === "'" || ch === '\`') { inStr = ch; continue; }
+            if (ch === '{') depth++;
+            else if (ch === '}' && depth > 0) depth--;
+          }
+          out.push(line);
+        }
+        return out.join('\\n');
+      }
+
+      function evalInGlobalScope(rawCode) {
+        var trimmed = rawCode.trim();
+        var rewritten = rewriteTopLevelDecls(rawCode);
+        var usesAwait = /\\bawait\\b/.test(trimmed) && !/^\\s*(?:async\\s+)?function\\b/.test(trimmed);
+        var indirectEval = eval;
+
+        if (usesAwait) {
+          // Top-level await support like Chrome DevTools
+          var asyncBody = rewritten;
+          if (!/\\breturn\\b/.test(trimmed) && trimmed.indexOf(';') === -1 && trimmed.indexOf('\\n') === -1) {
+            asyncBody = 'return (' + rewritten + ');';
+          }
+          return indirectEval('(async function () {\\n' + asyncBody + '\\n})()');
+        }
+
+        // Plain object literal like { a: 1, b: 2 } should evaluate as object, not block
+        if (/^\\{[\\s\\S]*\\}$/.test(trimmed) && !trimmed.includes(';') && trimmed.includes(':')) {
+          return indirectEval('(' + rewritten + ')');
+        }
+
+        // Try expression first only if it doesn't start with a statement keyword
+        var isStatement = /^(?:var|let|const|if|for|while|do|switch|try|class|function|async\\s+function|return|throw|globalThis\\.)\\b/.test(trimmed);
+        if (!isStatement && trimmed.indexOf(';') === -1 && trimmed.indexOf('\\n') === -1) {
+          try {
+            return indirectEval('(' + rewritten + ')');
+          } catch (_exprErr) {
+            // Fall through to statement eval
+          }
+        }
+        return indirectEval(rewritten);
+      }
+
+      installDevToolsHelpers();
       window.addEventListener('message', function (ev) {
         var d = ev.data;
         if (!d) return;
 
         if (d.__glyder_eval) {
+          installDevToolsHelpers();
           var code = String(d.code || '');
-          var $ = function (sel) { return document.querySelector(sel); };
-          var $$ = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
-          var dir = function (obj) { console.log(obj); };
-          var clear = function () { send({ type: 'consoleClear' }); };
-          var copy = function (v) { send({ type: 'copyToClipboard', text: serializeValue(v, 0).text }); return 'Copied to clipboard'; };
           try {
-            var res;
-            try {
-              res = new Function('$', '$$', '$_', '$0', 'dir', 'clear', 'copy', 'return (\\n' + code + '\\n);')($, $$, window.$_, window.$0, dir, clear, copy);
-            } catch (_syntax) {
-              res = new Function('$', '$$', '$_', '$0', 'dir', 'clear', 'copy', code)($, $$, window.$_, window.$0, dir, clear, copy);
+            var res = evalInGlobalScope(code);
+            if (res && typeof res.then === 'function') {
+              res.then(function (resolved) {
+                window.$_ = resolved;
+                var serOk = serializeValue(resolved, 0);
+                send({ type: 'evalResult', id: d.id, ok: true, text: serOk.text, valueType: serOk.type, expandable: serOk.expandable, vars: window.__glyderUserVars });
+              }).catch(function (asyncErr) {
+                send({ type: 'evalResult', id: d.id, ok: false, text: asyncErr && asyncErr.stack ? asyncErr.stack : String(asyncErr), valueType: 'error', expandable: false, vars: window.__glyderUserVars });
+              });
+              return;
             }
             window.$_ = res;
             var ser = serializeValue(res, 0);
-            send({ type: 'evalResult', id: d.id, ok: true, text: ser.text, valueType: ser.type, expandable: ser.expandable });
+            send({ type: 'evalResult', id: d.id, ok: true, text: ser.text, valueType: ser.type, expandable: ser.expandable, vars: window.__glyderUserVars });
           } catch (err) {
-            send({ type: 'evalResult', id: d.id, ok: false, text: err && err.stack ? err.stack : String(err), valueType: 'error', expandable: false });
+            send({ type: 'evalResult', id: d.id, ok: false, text: err && err.stack ? err.stack : String(err), valueType: 'error', expandable: false, vars: window.__glyderUserVars });
           }
           return;
         }

@@ -58,6 +58,7 @@ interface ChromeDevToolsDrawerProps {
 
   // Console
   consoleEntries: ConsoleEntry[];
+  knownVars?: string[];
   onEvalCode: (code: string) => void;
   onClearConsole: () => void;
   preserveLog: boolean;
@@ -88,11 +89,51 @@ interface ChromeDevToolsDrawerProps {
 }
 
 const CONSOLE_SNIPPETS = [
+  { label: 'var a = 10', code: 'var a = 10;' },
+  { label: 'let b = 20', code: 'let b = 20;' },
+  { label: 'console.log(a + b)', code: 'console.log(a + b);' },
   { label: 'title', code: 'document.title' },
   { label: '$("h1")', code: '$("h1")' },
   { label: 'links', code: '$$("a").length' },
   { label: 'viewport', code: '({ w: innerWidth, h: innerHeight })' },
-  { label: 'color', code: 'document.body.style.background = "#0f766e"' },
+  { label: 'keys($0)', code: 'keys($0)' },
+];
+
+const BUILTIN_COMPLETIONS = [
+  'console.log(',
+  'console.warn(',
+  'console.error(',
+  'console.table(',
+  'console.clear()',
+  'document.querySelector(',
+  'document.querySelectorAll(',
+  'document.getElementById(',
+  'document.title',
+  'document.body',
+  'document.body.style.',
+  'window.location.href',
+  'localStorage.getItem(',
+  'localStorage.setItem(',
+  'sessionStorage.getItem(',
+  'fetch(',
+  'await fetch(',
+  'JSON.stringify(',
+  'JSON.parse(',
+  'Object.keys(',
+  'Object.values(',
+  'Array.from(',
+  'keys(',
+  'values(',
+  'dir(',
+  'copy(',
+  'clear()',
+  '$(',
+  '$$(',
+  '$0',
+  '$_',
+  'Math.',
+  'Date.now()',
+  'setTimeout(',
 ];
 
 function formatBytes(bytes: number): string {
@@ -191,6 +232,7 @@ export function ChromeDevToolsDrawer(props: ChromeDevToolsDrawerProps) {
     inspecting,
     onToggleInspect,
     consoleEntries,
+    knownVars = [],
     onEvalCode,
     onClearConsole,
     preserveLog,
@@ -220,7 +262,9 @@ export function ChromeDevToolsDrawer(props: ChromeDevToolsDrawerProps) {
   const [logSearch, setLogSearch] = useState('');
   const [showTimestamps, setShowTimestamps] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [autoIdx, setAutoIdx] = useState(0);
   const consoleEndRef = useRef<HTMLDivElement | null>(null);
+  const replTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Elements live style editor
   const [styleProp, setStyleProp] = useState('color');
@@ -261,10 +305,42 @@ export function ChromeDevToolsDrawer(props: ChromeDevToolsDrawerProps) {
     });
   }, [consoleEntries, logFilter, logSearch]);
 
+  const currentToken = useMemo(() => {
+    const m = replInput.match(/([a-zA-Z_$][\w$.]*)$/);
+    return m ? m[1] : '';
+  }, [replInput]);
+
+  const suggestions = useMemo(() => {
+    if (!currentToken || currentToken.length < 1) return [];
+    const q = currentToken.toLowerCase();
+    const pool = [...knownVars, ...BUILTIN_COMPLETIONS];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of pool) {
+      if (seen.has(item)) continue;
+      if (item.toLowerCase().startsWith(q) && item !== currentToken) {
+        seen.add(item);
+        out.push(item);
+        if (out.length >= 6) break;
+      }
+    }
+    return out;
+  }, [currentToken, knownVars]);
+
+  useEffect(() => {
+    setAutoIdx(0);
+  }, [suggestions.length, currentToken]);
+
+  const acceptSuggestion = (s: string) => {
+    const next = replInput.replace(/([a-zA-Z_$][\w$.]*)$/, s);
+    setReplInput(next);
+    replTextareaRef.current?.focus();
+  };
+
   const submitRepl = (raw?: string) => {
     const code = (raw ?? replInput).trim();
     if (!code) return;
-    setHistory((prev) => [code, ...prev.filter((h) => h !== code)].slice(0, 50));
+    setHistory((prev) => [code, ...prev.filter((h) => h !== code)].slice(0, 60));
     setHistoryIdx(-1);
     onEvalCode(code);
     if (raw === undefined) setReplInput('');
@@ -496,7 +572,7 @@ export function ChromeDevToolsDrawer(props: ChromeDevToolsDrawerProps) {
                 <div ref={consoleEndRef} />
               </div>
 
-              {/* Quick console snippets */}
+              {/* Quick console snippets + persistent scope vars */}
               <div className="px-2 py-1 flex items-center gap-1 overflow-x-auto border-t border-[#d5e1dc]/60 dark:border-[#213832] bg-[#f7faf8] dark:bg-[#0e1916] shrink-0">
                 <span className="text-[10px] text-[#4e635d] dark:text-[#8aa39c] shrink-0">Try:</span>
                 {CONSOLE_SNIPPETS.map((s) => (
@@ -509,17 +585,50 @@ export function ChromeDevToolsDrawer(props: ChromeDevToolsDrawerProps) {
                     {s.label}
                   </button>
                 ))}
+                {knownVars.length > 0 && (
+                  <span className="ml-auto pl-2 text-[10px] font-mono text-[#4e635d] dark:text-[#8aa39c] whitespace-nowrap shrink-0">
+                    scope: {knownVars.slice(-5).join(', ')}
+                  </span>
+                )}
               </div>
+
+              {/* Autocomplete suggestions bar */}
+              {suggestions.length > 0 && (
+                <div className="px-2 py-1 flex items-center gap-1 overflow-x-auto border-t border-[#14b8a6]/30 bg-[#eef6f3] dark:bg-[#0f211d] shrink-0">
+                  <span className="text-[10px] text-[#4e635d] dark:text-[#8aa39c] shrink-0">Tab:</span>
+                  {suggestions.map((s, idx) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => acceptSuggestion(s)}
+                      className={`px-1.5 py-0.5 text-[10px] font-mono rounded cursor-pointer whitespace-nowrap shrink-0 ${
+                        idx === autoIdx
+                          ? 'bg-[#0f766e] text-white'
+                          : 'bg-white dark:bg-[#162622] text-[#0f1f1b] dark:text-[#d6ece6] border border-[#d5e1dc] dark:border-[#213832]'
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Interactive JavaScript REPL Input */}
               <div className="px-2 py-1.5 flex items-start gap-1.5 border-t border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] shrink-0">
                 <span className="font-mono text-sm font-bold text-[#0f766e] dark:text-[#2dd4bf] leading-5 select-none">›</span>
                 <textarea
-                  rows={1}
+                  ref={replTextareaRef}
+                  rows={Math.min(5, Math.max(1, replInput.split('\n').length))}
                   value={replInput}
                   onChange={(e) => setReplInput(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (e.key === 'Tab' && suggestions.length > 0) {
+                      e.preventDefault();
+                      acceptSuggestion(suggestions[autoIdx] || suggestions[0]);
+                    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      submitRepl();
+                    } else if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
                       submitRepl();
                     } else if (e.key === 'l' && (e.ctrlKey || e.metaKey)) {
@@ -545,9 +654,9 @@ export function ChromeDevToolsDrawer(props: ChromeDevToolsDrawerProps) {
                       }
                     }
                   }}
-                  placeholder="Write JavaScript... (Enter to run, Shift+Enter newline, ↑/↓ history)"
+                  placeholder="Write JavaScript... var/let/const persist! (Enter run, Shift+Enter newline, Tab complete, ↑/↓ history)"
                   spellCheck={false}
-                  className="flex-1 min-w-0 max-h-24 bg-transparent font-mono text-[11px] leading-5 text-[#0f1f1b] dark:text-white focus:outline-none resize-none"
+                  className="flex-1 min-w-0 max-h-28 bg-transparent font-mono text-[11px] leading-5 text-[#0f1f1b] dark:text-white focus:outline-none resize-none"
                 />
                 <button
                   type="button"

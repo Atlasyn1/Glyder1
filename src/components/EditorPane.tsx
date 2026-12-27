@@ -13,20 +13,34 @@ import { cpp } from '@codemirror/lang-cpp';
 import { rust } from '@codemirror/lang-rust';
 import { php } from '@codemirror/lang-php';
 import { xml } from '@codemirror/lang-xml';
-import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import {
+  highlightSelectionMatches,
+  openSearchPanel,
+  search,
+  searchKeymap,
+  selectNextOccurrence,
+} from '@codemirror/search';
+import { foldAll, unfoldAll } from '@codemirror/language';
 import { EditorView, gutter, GutterMarker, keymap } from '@codemirror/view';
 import { StateEffect, StateField, RangeSet } from '@codemirror/state';
 import {
+  Braces,
   Check,
   Columns2,
   Copy,
   Download,
   FileCode2,
+  FoldVertical,
+  Hash,
   ListTree,
+  Minus,
+  Plus,
   Save,
   Search,
   ShieldCheck,
+  UnfoldVertical,
   Wand2,
+  WrapText,
   X,
 } from 'lucide-react';
 import type { AutoFixProposal, EditorSettings, OpenTab } from '../types';
@@ -169,7 +183,158 @@ function extractOutline(content: string, language: string): OutlineSymbol[] {
       symbols.push({ label: classMatch[1], line: idx + 1, kind: 'class' });
     }
   });
-  return symbols.slice(0, 60);
+  return symbols.slice(0, 80);
+}
+
+function commentPrefixFor(lang: string): { prefix: string; suffix?: string } {
+  if (['python', 'ruby', 'shell', 'yaml'].includes(lang)) return { prefix: '# ' };
+  if (lang === 'sql') return { prefix: '-- ' };
+  if (lang === 'html' || lang === 'xml' || lang === 'markdown') return { prefix: '<!-- ', suffix: ' -->' };
+  if (lang === 'css') return { prefix: '/* ', suffix: ' */' };
+  return { prefix: '// ' };
+}
+
+function toggleCommentLines(view: EditorView, lang: string): boolean {
+  const { prefix, suffix = '' } = commentPrefixFor(lang);
+  const { from, to } = view.state.selection.main;
+  const startLine = view.state.doc.lineAt(from);
+  const endLine = view.state.doc.lineAt(to);
+  const lines: string[] = [];
+  let allCommented = true;
+
+  for (let n = startLine.number; n <= endLine.number; n++) {
+    const text = view.state.doc.line(n).text;
+    const trimmed = text.trim();
+    if (trimmed.length > 0 && !(trimmed.startsWith(prefix.trim()) && (!suffix || trimmed.endsWith(suffix.trim())))) {
+      allCommented = false;
+    }
+    lines.push(text);
+  }
+
+  const nextLines = lines.map((line) => {
+    const leading = line.match(/^(\s*)/)?.[1] || '';
+    const body = line.slice(leading.length);
+    if (!body) return line;
+    if (allCommented) {
+      let stripped = body.startsWith(prefix) ? body.slice(prefix.length) : body.startsWith(prefix.trim()) ? body.slice(prefix.trim().length) : body;
+      if (suffix && stripped.endsWith(suffix)) stripped = stripped.slice(0, -suffix.length);
+      else if (suffix && stripped.endsWith(suffix.trim())) stripped = stripped.slice(0, -suffix.trim().length);
+      return `${leading}${stripped}`;
+    }
+    return `${leading}${prefix}${body}${suffix}`;
+  });
+
+  view.dispatch({
+    changes: { from: startLine.from, to: endLine.to, insert: nextLines.join('\n') },
+  });
+  return true;
+}
+
+function moveLine(view: EditorView, dir: -1 | 1): boolean {
+  const sel = view.state.selection.main;
+  const line = view.state.doc.lineAt(sel.head);
+  const targetNum = line.number + dir;
+  if (targetNum < 1 || targetNum > view.state.doc.lines) return false;
+  const other = view.state.doc.line(targetNum);
+  const col = sel.head - line.from;
+  if (dir === -1) {
+    view.dispatch({
+      changes: { from: other.from, to: line.to, insert: `${line.text}\n${other.text}` },
+      selection: { anchor: other.from + Math.min(col, line.text.length) },
+    });
+  } else {
+    view.dispatch({
+      changes: { from: line.from, to: other.to, insert: `${other.text}\n${line.text}` },
+      selection: { anchor: line.from + other.text.length + 1 + Math.min(col, line.text.length) },
+    });
+  }
+  return true;
+}
+
+function duplicateLine(view: EditorView, dir: -1 | 1): boolean {
+  const sel = view.state.selection.main;
+  const line = view.state.doc.lineAt(sel.head);
+  const col = sel.head - line.from;
+  if (dir === -1) {
+    view.dispatch({
+      changes: { from: line.from, to: line.from, insert: `${line.text}\n` },
+      selection: { anchor: line.from + col },
+    });
+  } else {
+    view.dispatch({
+      changes: { from: line.to, to: line.to, insert: `\n${line.text}` },
+      selection: { anchor: line.to + 1 + col },
+    });
+  }
+  return true;
+}
+
+function smartFormatCode(content: string, language: string, tabSize: number): string {
+  if (language === 'json') {
+    try {
+      return JSON.stringify(JSON.parse(content), null, tabSize);
+    } catch {
+      return content;
+    }
+  }
+  const braceLangs = ['javascript', 'jsx', 'typescript', 'tsx', 'css', 'java', 'c', 'cpp', 'rust', 'php'];
+  const rawLines = content.split(/\r?\n/).map((l) => l.replace(/[ \t]+$/, ''));
+  if (!braceLangs.includes(language)) return rawLines.join('\n');
+
+  const unit = ' '.repeat(Math.max(2, tabSize));
+  let indent = 0;
+  return rawLines
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return '';
+      if (/^[}\])]/.test(trimmed)) indent = Math.max(0, indent - 1);
+      const formatted = `${unit.repeat(indent)}${trimmed}`;
+      const opens = (trimmed.match(/\{/g) || []).length;
+      const closes = (trimmed.match(/\}/g) || []).length;
+      const startsClose = trimmed.startsWith('}') ? 1 : 0;
+      indent = Math.max(0, indent + opens - (closes - startsClose));
+      return formatted;
+    })
+    .join('\n');
+}
+
+function snippetsFor(language: string): Array<{ label: string; code: string }> {
+  if (['javascript', 'jsx', 'typescript', 'tsx'].includes(language)) {
+    return [
+      { label: 'console.log', code: "console.log('value:', );" },
+      { label: 'async fetch', code: "async function loadData(url) {\n  const res = await fetch(url);\n  if (!res.ok) throw new Error(res.statusText);\n  return res.json();\n}\n" },
+      { label: 'try / catch', code: "try {\n  \n} catch (err) {\n  console.error(err);\n}\n" },
+      { label: 'arrow fn', code: 'const fn = (item) => {\n  return item;\n};\n' },
+      { label: 'DOM click', code: "document.querySelector('#btn')?.addEventListener('click', () => {\n  console.log('Clicked!');\n});\n" },
+    ];
+  }
+  if (language === 'html') {
+    return [
+      { label: 'HTML5 Page', code: '<!doctype html>\n<html lang="en">\n<head>\n  <meta charset="UTF-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n  <title>App</title>\n</head>\n<body>\n  <h1>Hello World</h1>\n</body>\n</html>\n' },
+      { label: 'Button + Output', code: '<button id="btn">Click me</button>\n<p id="out"></p>\n' },
+      { label: 'Card', code: '<section class="card">\n  <h2>Title</h2>\n  <p>Description here.</p>\n</section>\n' },
+    ];
+  }
+  if (language === 'css') {
+    return [
+      { label: 'Flex Center', code: 'display: flex;\nalign-items: center;\njustify-content: center;\ngap: 12px;\n' },
+      { label: 'Grid 3-Col', code: 'display: grid;\ngrid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\ngap: 16px;\n' },
+      { label: 'Reset', code: '*, *::before, *::after { box-sizing: border-box; }\nbody { margin: 0; font-family: system-ui, sans-serif; }\n' },
+    ];
+  }
+  if (language === 'python') {
+    return [
+      { label: 'def main', code: 'def main():\n    print("Hello from Glyder!")\n\nif __name__ == "__main__":\n    main()\n' },
+      { label: 'try / except', code: 'try:\n    pass\nexcept Exception as e:\n    print("Error:", e)\n' },
+    ];
+  }
+  if (language === 'sql') {
+    return [
+      { label: 'SELECT', code: 'SELECT * FROM users WHERE active = 1 LIMIT 20;\n' },
+      { label: 'CREATE TABLE', code: 'CREATE TABLE items (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  created_at TEXT DEFAULT CURRENT_TIMESTAMP\n);\n' },
+    ];
+  }
+  return [{ label: 'TODO', code: '// TODO: implement\n' }];
 }
 
 interface EditorPaneProps {
@@ -222,27 +387,76 @@ export function EditorPane({
 }: EditorPaneProps) {
   const editorRef = useRef<ReactCodeMirrorRef>(null);
   const [showOutline, setShowOutline] = useState(settings.showMinimapHints);
+  const [outlineFilter, setOutlineFilter] = useState('');
   const [dragPath, setDragPath] = useState<string | null>(null);
   const [copiedPath, setCopiedPath] = useState(false);
+  const [goToOpen, setGoToOpen] = useState(false);
+  const [goToValue, setGoToValue] = useState('');
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
+  const [localWrap, setLocalWrap] = useState(settings.wordWrap);
+  const [fontZoomDelta, setFontZoomDelta] = useState(0);
+  const [selectionInfo, setSelectionInfo] = useState<{ chars: number; lines: number; cursorLine: number; cursorCol: number }>({
+    chars: 0,
+    lines: 1,
+    cursorLine: 1,
+    cursorCol: 1,
+  });
+
+  useEffect(() => {
+    setLocalWrap(settings.wordWrap);
+  }, [settings.wordWrap]);
 
   const activeTab = tabs.find((t) => t.path === activePath) || null;
   const splitTab = splitPath ? tabs.find((t) => t.path === splitPath) || null : null;
 
-  const outline = useMemo(
-    () => (activeTab && showOutline ? extractOutline(activeTab.content, activeTab.language) : []),
-    [activeTab?.content, activeTab?.language, showOutline],
-  );
+  const outline = useMemo(() => {
+    if (!activeTab || !showOutline) return [];
+    const raw = extractOutline(activeTab.content, activeTab.language);
+    const q = outlineFilter.trim().toLowerCase();
+    return q ? raw.filter((s) => s.label.toLowerCase().includes(q)) : raw;
+  }, [activeTab?.content, activeTab?.language, showOutline, outlineFilter]);
 
-  const jumpToLine = (line: number) => {
+  const docStats = useMemo(() => {
+    if (!activeTab) return { lines: 0, words: 0 };
+    const text = activeTab.content;
+    const lines = text.length === 0 ? 1 : text.split(/\r?\n/).length;
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    return { lines, words };
+  }, [activeTab?.content]);
+
+  const effectiveFontSize = Math.max(10, Math.min(28, settings.fontSize + fontZoomDelta));
+
+  const jumpToLine = (line: number, col = 1) => {
     const view = editorRef.current?.view;
     if (!view) return;
     const clampedLine = Math.max(1, Math.min(line, view.state.doc.lines));
     const lineInfo = view.state.doc.line(clampedLine);
+    const targetPos = Math.min(lineInfo.to, lineInfo.from + Math.max(0, col - 1));
     view.dispatch({
-      selection: { anchor: lineInfo.from, head: lineInfo.to },
-      effects: EditorView.scrollIntoView(lineInfo.from, { y: 'center' }),
+      selection: { anchor: targetPos },
+      effects: EditorView.scrollIntoView(targetPos, { y: 'center' }),
     });
     view.focus();
+  };
+
+  const insertSnippet = (code: string) => {
+    const view = editorRef.current?.view;
+    if (!view) return;
+    const { from, to } = view.state.selection.main;
+    view.dispatch({
+      changes: { from, to, insert: code },
+      selection: { anchor: from + code.length },
+    });
+    view.focus();
+    setSnippetsOpen(false);
+  };
+
+  const handleFormatActive = () => {
+    if (!activeTab) return;
+    const formatted = smartFormatCode(activeTab.content, activeTab.language, settings.tabSize);
+    if (formatted !== activeTab.content) {
+      onChangeContent(activeTab.path, formatted);
+    }
   };
 
   useEffect(() => {
@@ -269,15 +483,30 @@ export function EditorPane({
 
   const activeExtensions = useMemo(() => {
     if (!activeTab) return [];
+    const lang = activeTab.language;
+    const filePath = activeTab.path;
     return [
-      getLanguageExtension(activeTab.language),
-      createBreakpointExtension(activeTab.path, onToggleBreakpoint),
+      getLanguageExtension(lang),
+      createBreakpointExtension(filePath, onToggleBreakpoint),
       search({ top: true }),
       highlightSelectionMatches(),
-      keymap.of(searchKeymap),
-      ...(settings.wordWrap ? [EditorView.lineWrapping] : []),
+      keymap.of([
+        ...searchKeymap,
+        { key: 'Mod-s', run: () => { onSaveFile(filePath); return true; } },
+        { key: 'Mod-g', run: () => { setGoToOpen(true); return true; } },
+        { key: 'Mod-/', run: (view) => toggleCommentLines(view, lang) },
+        { key: 'Mod-d', run: selectNextOccurrence, preventDefault: true },
+        { key: 'Alt-ArrowUp', run: (view) => moveLine(view, -1) },
+        { key: 'Alt-ArrowDown', run: (view) => moveLine(view, 1) },
+        { key: 'Shift-Alt-ArrowUp', run: (view) => duplicateLine(view, -1) },
+        { key: 'Shift-Alt-ArrowDown', run: (view) => duplicateLine(view, 1) },
+        { key: 'Shift-Alt-f', run: () => { handleFormatActive(); return true; } },
+        { key: 'Mod-=', run: () => { setFontZoomDelta((d) => Math.min(12, d + 1)); return true; } },
+        { key: 'Mod--', run: () => { setFontZoomDelta((d) => Math.max(-4, d - 1)); return true; } },
+      ]),
+      ...(localWrap ? [EditorView.lineWrapping] : []),
     ];
-  }, [activeTab?.language, activeTab?.path, settings.wordWrap, onToggleBreakpoint]);
+  }, [activeTab?.language, activeTab?.path, localWrap, onToggleBreakpoint, settings.tabSize]);
 
   const splitExtensions = useMemo(() => {
     if (!splitTab) return [];
@@ -285,9 +514,9 @@ export function EditorPane({
       getLanguageExtension(splitTab.language),
       search({ top: true }),
       highlightSelectionMatches(),
-      ...(settings.wordWrap ? [EditorView.lineWrapping] : []),
+      ...(localWrap ? [EditorView.lineWrapping] : []),
     ];
-  }, [splitTab?.language, settings.wordWrap]);
+  }, [splitTab?.language, localWrap]);
 
   if (tabs.length === 0 || !activeTab) {
     return (
@@ -377,6 +606,66 @@ export function EditorPane({
             <Search className="w-3.5 h-3.5" />
           </button>
           <button
+            onClick={() => setGoToOpen((v) => !v)}
+            title="Go to Line (Ctrl+G)"
+            className={`p-1.5 rounded cursor-pointer ${
+              goToOpen
+                ? 'bg-[#0f766e]/15 text-[#0f766e] dark:text-[#2dd4bf]'
+                : 'hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c]'
+            }`}
+          >
+            <Hash className="w-3.5 h-3.5" />
+          </button>
+          <div className="relative">
+            <button
+              onClick={() => setSnippetsOpen((v) => !v)}
+              title="Insert code snippet"
+              className={`p-1.5 rounded cursor-pointer ${
+                snippetsOpen
+                  ? 'bg-[#0f766e]/15 text-[#0f766e] dark:text-[#2dd4bf]'
+                  : 'hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c]'
+              }`}
+            >
+              <Braces className="w-3.5 h-3.5" />
+            </button>
+            {snippetsOpen && (
+              <div className="absolute right-0 top-full mt-1 z-30 w-44 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] shadow-xl py-1">
+                <p className="px-2.5 py-1 text-[10px] font-semibold text-[#4e635d] dark:text-[#8aa39c] border-b border-[#d5e1dc]/60 dark:border-[#213832]">
+                  {activeTab.language} snippets
+                </p>
+                {snippetsFor(activeTab.language).map((sn) => (
+                  <button
+                    key={sn.label}
+                    onClick={() => insertSnippet(sn.code)}
+                    className="w-full text-left px-2.5 py-1.5 text-[11px] font-mono text-[#0f1f1b] dark:text-[#e6f2ef] hover:bg-[#0f766e]/10 hover:text-[#0f766e] dark:hover:text-[#2dd4bf] cursor-pointer"
+                  >
+                    {sn.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button
+            onClick={() => {
+              const view = editorRef.current?.view;
+              if (view) foldAll(view);
+            }}
+            title="Fold all code blocks"
+            className="hidden sm:flex p-1.5 rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] cursor-pointer"
+          >
+            <FoldVertical className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => {
+              const view = editorRef.current?.view;
+              if (view) unfoldAll(view);
+            }}
+            title="Unfold all code blocks"
+            className="hidden sm:flex p-1.5 rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] cursor-pointer"
+          >
+            <UnfoldVertical className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={() => setShowOutline((v) => !v)}
             title="Toggle Code Outline panel"
             className={`p-1.5 rounded transition-colors cursor-pointer ${
@@ -397,31 +686,14 @@ export function EditorPane({
               <span className="hidden sm:inline">Check</span>
             </button>
           )}
-          {(activeTab.language === 'json' || activeTab.language === 'javascript' || activeTab.language === 'css' || activeTab.language === 'html' || activeTab.language === 'jsx' || activeTab.language === 'typescript' || activeTab.language === 'tsx') && (
-            <button
-              onClick={() => {
-                if (activeTab.language === 'json') {
-                  try {
-                    const formatted = JSON.stringify(JSON.parse(activeTab.content), null, settings.tabSize);
-                    onChangeContent(activeTab.path, formatted);
-                  } catch {
-                    // Leave untouched if invalid
-                  }
-                } else {
-                  const formatted = activeTab.content
-                    .split(/\r?\n/)
-                    .map((line) => line.replace(/[ \t]+$/, ''))
-                    .join('\n');
-                  onChangeContent(activeTab.path, formatted);
-                }
-              }}
-              title="Format active file"
-              className="flex items-center gap-1 px-2 py-1 text-xs rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f1f1b] dark:hover:text-[#e6f2ef] cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Wand2 className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Format</span>
-            </button>
-          )}
+          <button
+            onClick={handleFormatActive}
+            title="Smart Format file (Shift+Alt+F)"
+            className="flex items-center gap-1 px-2 py-1 text-xs rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f1f1b] dark:hover:text-[#e6f2ef] cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Format</span>
+          </button>
           {onDownloadFile && (
             <button
               onClick={() => onDownloadFile(activeTab.path)}
@@ -548,6 +820,40 @@ export function EditorPane({
         </div>
       )}
 
+      {/* Inline Go-to-Line bar (Ctrl+G) */}
+      {goToOpen && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const [lnStr, colStr] = goToValue.split(':');
+            const ln = Number(lnStr);
+            const col = colStr ? Number(colStr) : 1;
+            if (Number.isFinite(ln) && ln > 0) jumpToLine(ln, Number.isFinite(col) ? col : 1);
+            setGoToOpen(false);
+            setGoToValue('');
+          }}
+          className="px-3 py-1.5 flex items-center gap-2 border-b border-[#14b8a6]/40 bg-[#eef6f3] dark:bg-[#0f211d] shrink-0"
+        >
+          <span className="text-[11px] font-medium text-[#0f766e] dark:text-[#2dd4bf]">Go to Line:</span>
+          <input
+            value={goToValue}
+            onChange={(e) => setGoToValue(e.target.value)}
+            placeholder={`1–${docStats.lines} (or line:col)`}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setGoToOpen(false);
+            }}
+            className="w-40 px-2 py-0.5 text-xs font-mono rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#0b1412] focus:outline-none focus:border-[#14b8a6]"
+          />
+          <button type="submit" className="px-2.5 py-0.5 text-[11px] font-semibold rounded bg-[#0f766e] text-white cursor-pointer">
+            Jump
+          </button>
+          <button type="button" onClick={() => setGoToOpen(false)} className="ml-auto text-[#4e635d] hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </form>
+      )}
+
       {/* Code editors + optional Outline strip */}
       <div className="flex-1 flex min-h-0 min-w-0 divide-x divide-[#d5e1dc] dark:divide-[#213832]">
         <div className="flex-1 min-w-0 min-h-0 overflow-hidden">
@@ -557,12 +863,13 @@ export function EditorPane({
             value={activeTab.content}
             height="100%"
             className="h-full"
-            style={{ fontSize: `${settings.fontSize}px` }}
+            style={{ fontSize: `${effectiveFontSize}px` }}
             theme={settings.theme === 'dark' ? oneDark : 'light'}
             extensions={activeExtensions}
             basicSetup={{
               lineNumbers: true,
               highlightActiveLineGutter: true,
+              highlightActiveLine: true,
               foldGutter: true,
               bracketMatching: true,
               closeBrackets: true,
@@ -573,9 +880,16 @@ export function EditorPane({
             onChange={(val) => onChangeContent(activeTab.path, val)}
             onUpdate={(update) => {
               if (update.selectionSet) {
-                const pos = update.state.selection.main.head;
-                const line = update.state.doc.lineAt(pos);
-                onCursorChange(line.number, pos - line.from + 1);
+                const main = update.state.selection.main;
+                const line = update.state.doc.lineAt(main.head);
+                const col = main.head - line.from + 1;
+                const chars = Math.abs(main.to - main.from);
+                const selLines =
+                  chars === 0
+                    ? 0
+                    : update.state.doc.lineAt(main.to).number - update.state.doc.lineAt(main.from).number + 1;
+                setSelectionInfo({ chars, lines: selLines, cursorLine: line.number, cursorCol: col });
+                onCursorChange(line.number, col);
               }
             }}
           />
@@ -593,13 +907,15 @@ export function EditorPane({
                 value={splitTab.content}
                 height="100%"
                 className="h-full"
-                style={{ fontSize: `${settings.fontSize}px` }}
+                style={{ fontSize: `${effectiveFontSize}px` }}
                 theme={settings.theme === 'dark' ? oneDark : 'light'}
                 extensions={splitExtensions}
                 basicSetup={{
                   lineNumbers: true,
                   foldGutter: true,
                   bracketMatching: true,
+                  closeBrackets: true,
+                  autocompletion: true,
                   tabSize: settings.tabSize,
                 }}
                 onChange={(val) => onChangeContent(splitTab.path, val)}
@@ -609,10 +925,18 @@ export function EditorPane({
         )}
 
         {showOutline && (
-          <div className="hidden md:flex w-44 flex-col bg-[#f7faf8] dark:bg-[#0e1715] shrink-0 overflow-hidden">
+          <div className="hidden md:flex w-48 flex-col bg-[#f7faf8] dark:bg-[#0e1715] shrink-0 overflow-hidden">
             <div className="h-7 px-2.5 flex items-center justify-between border-b border-[#d5e1dc] dark:border-[#213832] text-[11px] font-semibold text-[#4e635d] dark:text-[#8aa39c] shrink-0">
               <span>Outline</span>
               <span className="font-mono">{outline.length}</span>
+            </div>
+            <div className="p-1.5 border-b border-[#d5e1dc]/60 dark:border-[#213832] shrink-0">
+              <input
+                value={outlineFilter}
+                onChange={(e) => setOutlineFilter(e.target.value)}
+                placeholder="Filter symbols..."
+                className="w-full px-2 py-0.5 text-[10px] font-mono rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#0b1412] focus:outline-none focus:border-[#14b8a6]"
+              />
             </div>
             <div className="flex-1 overflow-y-auto py-1">
               {outline.length === 0 ? (
@@ -624,9 +948,22 @@ export function EditorPane({
                   <button
                     key={`${sym.label}-${sym.line}-${idx}`}
                     onClick={() => jumpToLine(sym.line)}
-                    className="w-full px-2.5 py-1 flex items-center justify-between gap-2 text-left text-[11px] font-mono text-[#374151] dark:text-[#c8ddd7] hover:bg-[#ebf2ef] dark:hover:bg-[#162622] cursor-pointer"
+                    className="w-full px-2 py-1 flex items-center justify-between gap-1.5 text-left text-[11px] font-mono text-[#374151] dark:text-[#c8ddd7] hover:bg-[#ebf2ef] dark:hover:bg-[#162622] cursor-pointer"
                   >
-                    <span className="truncate">{sym.label}</span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`text-[9px] font-bold w-3.5 text-center shrink-0 rounded ${
+                          sym.kind === 'fn'
+                            ? 'text-[#0f766e] dark:text-[#2dd4bf] bg-[#0f766e]/10'
+                            : sym.kind === 'class'
+                            ? 'text-amber-600 dark:text-amber-300 bg-amber-500/10'
+                            : 'text-sky-600 dark:text-sky-300 bg-sky-500/10'
+                        }`}
+                      >
+                        {sym.kind === 'fn' ? 'ƒ' : sym.kind === 'class' ? 'C' : sym.kind === 'heading' ? '#' : '§'}
+                      </span>
+                      <span className="truncate">{sym.label}</span>
+                    </span>
                     <span className="text-[10px] text-[#4e635d] dark:text-[#8aa39c] shrink-0 tabular-nums">
                       :{sym.line}
                     </span>
@@ -636,6 +973,59 @@ export function EditorPane({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Pro Editor Mini Status Strip */}
+      <div className="h-6 px-3 flex items-center justify-between gap-2 text-[10px] font-mono text-[#4e635d] dark:text-[#8aa39c] bg-[#f4f8f6] dark:bg-[#0d1714] border-t border-[#d5e1dc] dark:border-[#213832] shrink-0 overflow-x-auto">
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            onClick={() => setGoToOpen(true)}
+            title="Go to Line (Ctrl+G)"
+            className="hover:text-[#0f766e] dark:hover:text-[#2dd4bf] cursor-pointer tabular-nums"
+          >
+            Ln {selectionInfo.cursorLine}, Col {selectionInfo.cursorCol}
+          </button>
+          {selectionInfo.chars > 0 && (
+            <span className="text-[#0f766e] dark:text-[#2dd4bf] tabular-nums">
+              {selectionInfo.chars} selected{selectionInfo.lines > 1 ? ` (${selectionInfo.lines} lines)` : ''}
+            </span>
+          )}
+          <span className="hidden sm:inline tabular-nums">
+            {docStats.lines} lines · {docStats.words} words
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setLocalWrap((v) => !v)}
+            title="Toggle Word Wrap"
+            className={`inline-flex items-center gap-1 px-1 rounded cursor-pointer ${
+              localWrap ? 'text-[#0f766e] dark:text-[#2dd4bf]' : ''
+            }`}
+          >
+            <WrapText className="w-3 h-3" />
+            <span>{localWrap ? 'Wrap' : 'NoWrap'}</span>
+          </button>
+          <div className="flex items-center gap-0.5">
+            <button
+              onClick={() => setFontZoomDelta((d) => Math.max(-4, d - 1))}
+              title="Zoom out (Ctrl+-)"
+              className="p-0.5 hover:text-[#0f766e] cursor-pointer"
+            >
+              <Minus className="w-2.5 h-2.5" />
+            </button>
+            <span className="tabular-nums">{effectiveFontSize}px</span>
+            <button
+              onClick={() => setFontZoomDelta((d) => Math.min(12, d + 1))}
+              title="Zoom in (Ctrl+=)"
+              className="p-0.5 hover:text-[#0f766e] cursor-pointer"
+            >
+              <Plus className="w-2.5 h-2.5" />
+            </button>
+          </div>
+          <span className="hidden md:inline">Spaces: {settings.tabSize}</span>
+          <span className="hidden md:inline">UTF-8</span>
+          <span className="hidden lg:inline opacity-75">Ctrl+D Multi · Ctrl+/ Comment · Alt+↑/↓ Move</span>
+        </div>
       </div>
     </div>
   );

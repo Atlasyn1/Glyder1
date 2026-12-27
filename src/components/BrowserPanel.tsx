@@ -145,6 +145,7 @@ export function BrowserPanel({
 
   // Console, DOM, Storage, Network state
   const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
+  const [consoleVars, setConsoleVars] = useState<string[]>([]);
   const [domTree, setDomTree] = useState<DomTreeNode | null>(null);
   const [selectedElement, setSelectedElement] = useState<InspectedElementInfo | null>(null);
   const [storage, setStorage] = useState<StorageSnapshot | null>(null);
@@ -177,7 +178,10 @@ export function BrowserPanel({
     setBrowserTabs([fresh]);
     setActiveBrowserTabId(fresh.id);
     setAddressInput(fresh.address);
-    if (!preserveLog) setConsoleEntries([]);
+    if (!preserveLog) {
+      setConsoleEntries([]);
+      setConsoleVars([]);
+    }
     setNetworkEntries([]);
     setDomTree(null);
     setSelectedElement(null);
@@ -190,6 +194,9 @@ export function BrowserPanel({
     setInspecting(false);
     if (!preserveLog && reloadKey > 0) {
       setConsoleEntries([]);
+    }
+    if (reloadKey > 0) {
+      setConsoleVars([]);
     }
     setDomTree(null);
     setSelectedElement(null);
@@ -254,6 +261,7 @@ export function BrowserPanel({
     const handleMessage = (event: MessageEvent) => {
       const data = event.data;
       if (!data || data.__chordcode !== true) return;
+      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) return;
 
       if (data.type === 'consoleClear') {
         setConsoleEntries([]);
@@ -283,6 +291,9 @@ export function BrowserPanel({
       }
 
       if (data.type === 'evalResult') {
+        if (Array.isArray(data.vars)) {
+          setConsoleVars(data.vars.filter((v: unknown) => typeof v === 'string'));
+        }
         const ok = Boolean(data.ok);
         const entry: ConsoleEntry = {
           id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -897,6 +908,7 @@ export function BrowserPanel({
             inspecting={inspecting}
             onToggleInspect={handleToggleInspect}
             consoleEntries={consoleEntries}
+            knownVars={consoleVars}
             onEvalCode={handleEvalCode}
             onClearConsole={() => setConsoleEntries([])}
             preserveLog={preserveLog}

@@ -1416,18 +1416,24 @@ export default function App() {
 
                   <div className="flex-1 min-h-0 overflow-hidden">
                     {rightTab === 'browser' ? (
-                      <BrowserPanel
-                        projectId={activeProject.id}
-                        tabs={tabs}
-                        htmlContent={previewFiles.html}
-                        cssContent={previewFiles.css}
-                        jsContent={previewFiles.js}
-                        activePreviewPath={activePreviewPath}
-                        isFullscreen={false}
-                        onToggleFullscreen={() => setBrowserFullscreen(true)}
-                        onLog={handleBrowserLog}
-                        onJumpToFile={(file) => void handleJumpToLocation(file)}
-                      />
+                      browserFullscreen ? (
+                        <div className="h-full flex items-center justify-center p-6 text-center text-xs text-[#4e635d] dark:text-[#8aa39c]">
+                          Glyder Browser is open in Full Screen. Press Esc or click Back to IDE to return.
+                        </div>
+                      ) : (
+                        <BrowserPanel
+                          projectId={activeProject.id}
+                          tabs={tabs}
+                          htmlContent={previewFiles.html}
+                          cssContent={previewFiles.css}
+                          jsContent={previewFiles.js}
+                          activePreviewPath={activePreviewPath}
+                          isFullscreen={false}
+                          onToggleFullscreen={() => setBrowserFullscreen(true)}
+                          onLog={handleBrowserLog}
+                          onJumpToFile={(file) => void handleJumpToLocation(file)}
+                        />
+                      )
                     ) : (
                       <AiAssistantPanel
                         activeTab={activeTab}
