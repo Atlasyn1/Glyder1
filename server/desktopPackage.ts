@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { buildWindowsExeSetupScript } from '../src/lib/windowsSetup.ts';
 
 export type TargetOs = 'windows' | 'macos' | 'linux';
 
@@ -304,9 +305,9 @@ export function buildQuickLauncher(targetOs: TargetOs, originUrl?: string): { co
   const ideUrl = buildIdeUrl(originUrl);
   if (targetOs === 'windows') {
     return {
-      filename: 'Glyder-IDE.bat',
+      filename: 'Glyder-IDE-Setup.bat',
       mime: 'application/octet-stream',
-      content: `@echo off\r\ntitle Glyder IDE\r\nwhere msedge >nul 2>nul && (start "" msedge --app="${ideUrl}" & exit /b 0)\r\nwhere chrome >nul 2>nul && (start "" chrome --app="${ideUrl}" & exit /b 0)\r\nstart "" "${ideUrl}"\r\n`,
+      content: buildWindowsExeSetupScript(ideUrl),
     };
   }
   if (targetOs === 'macos') {

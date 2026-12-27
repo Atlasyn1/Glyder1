@@ -17,6 +17,7 @@ import type {
   TableSchema,
 } from '../types';
 import { buildZipBlob, triggerBlobDownload } from './zip';
+import { buildWindowsExeSetupScript } from './windowsSetup';
 
 const WS_KEY = 'glyder.static.workspace.v1';
 
@@ -1680,15 +1681,18 @@ function getStaticIdeUrl(): string {
 
 export function triggerStaticLauncherDownload(os: 'windows' | 'macos' | 'linux'): string {
   const ideUrl = getStaticIdeUrl();
-  let filename = 'Glyder-IDE.bat';
-  let content = `@echo off\r\ntitle Glyder IDE\r\nwhere msedge >nul 2>nul && (start "" msedge --app="${ideUrl}" & exit /b 0)\r\nwhere chrome >nul 2>nul && (start "" chrome --app="${ideUrl}" & exit /b 0)\r\nstart "" "${ideUrl}"\r\n`;
+  let filename = 'Glyder-IDE-Setup.bat';
+  let content = '';
   let mime = 'application/octet-stream';
 
-  if (os === 'macos') {
+  if (os === 'windows') {
+    content = buildWindowsExeSetupScript(ideUrl);
+    mime = 'application/octet-stream';
+  } else if (os === 'macos') {
     filename = 'Glyder-IDE.command';
     content = `#!/usr/bin/env bash\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\n`;
     mime = 'text/plain';
-  } else if (os === 'linux') {
+  } else {
     filename = 'glyder-ide.desktop';
     content = `[Desktop Entry]\nName=Glyder IDE\nExec=xdg-open "${ideUrl}"\nType=Application\nCategories=Development;IDE;\nTerminal=false\n`;
     mime = 'application/x-desktop';

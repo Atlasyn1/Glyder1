@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Monitor,
   Package,
+  Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import {
   triggerStaticDesktopBundleDownload,
   triggerStaticLauncherDownload,
 } from '../lib/localEngine';
+import { usePwaInstall } from '../lib/pwaInstall';
 
 type TargetOs = 'windows' | 'macos' | 'linux';
 
@@ -41,6 +43,7 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
   const [error, setError] = useState('');
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const { canInstall, isStandalone, promptInstall } = usePwaInstall();
 
   useEffect(() => {
     let active = true;
@@ -60,19 +63,20 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
   const base = import.meta.env.BASE_URL || '/';
   const archiveName = `glyder-ide-${os}.zip`;
   const launcherName =
-    os === 'windows' ? 'Glyder-IDE.bat' : os === 'macos' ? 'Glyder-IDE.command' : 'glyder-ide.desktop';
+    os === 'windows' ? 'Glyder-IDE-Setup.bat' : os === 'macos' ? 'Glyder-IDE.command' : 'glyder-ide.desktop';
   const serverDesktopUrl = `/api/download/desktop?os=${os}`;
   const serverLauncherUrl = `/api/download/launcher?os=${os}`;
   const staticDesktopZipUrl = `${base}downloads/${archiveName}`;
+  const directLauncherUrl = backendMode === 'server' ? serverLauncherUrl : '';
   const directDesktopUrl = backendMode === 'server' ? serverDesktopUrl : staticDesktopZipUrl;
-  const fullDirectDownloadUrl = backendMode === 'server' ? `${origin}${serverDesktopUrl}` : `${origin}${staticDesktopZipUrl}`;
+  const fullDirectDownloadUrl = backendMode === 'server' ? `${origin}${serverLauncherUrl}` : `${origin}${staticDesktopZipUrl}`;
   const ideUrl = `${origin}${base}?mode=ide`;
 
-  // Safe local launcher one-liners: they only write a tiny local shortcut file on the user's Desktop.
+  // Safe single-line PowerShell installer that builds real native GlyderIDE.exe via built-in .NET csc.exe
   const quickCommand = useMemo(() => {
     if (os === 'windows') {
-      const safeUrl = ideUrl.replace(/'/g, "''");
-      return `$u='${safeUrl}'; $p="$env:USERPROFILE\\Desktop\\Glyder-IDE.bat"; "@echo off\`r\`nwhere msedge >nul 2>nul && (start \`"\`" msedge --app=\`"$u\`" & exit /b 0)\`r\`nwhere chrome >nul 2>nul && (start \`"\`" chrome --app=\`"$u\`" & exit /b 0)\`r\`nstart \`"\`" \`"$u\`"" | Set-Content -Encoding ASCII $p; Start-Process $p`;
+      const safeUrl = ideUrl.replace(/"/g, '');
+      return `$u="${safeUrl}"; $d="$env:LOCALAPPDATA\\GlyderIDE"; New-Item -ItemType Directory -Force $d | Out-Null; $cs="$d\\G.cs"; $exe="$d\\GlyderIDE.exe"; "using System;using System.Diagnostics;static class P{static void Main(){try{Process.Start('msedge','--app=$u --new-window')}catch{try{Process.Start('chrome','--app=$u --new-window')}catch{Process.Start('$u')}}}}" | Set-Content $cs; $csc="$env:SystemRoot\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"; if(Test-Path $csc){ & $csc /nologo /target:winexe /out:$exe $cs; Remove-Item $cs -Force; $s=(New-Object -COM WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\\Glyder IDE.lnk'); $s.TargetPath=$exe; $s.Save(); Start-Process $exe } else { Start-Process $u }`;
     }
     if (os === 'macos') {
       return `cat <<'EOF' > ~/Desktop/Glyder-IDE.command\n#!/usr/bin/env bash\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\nEOF\nchmod +x ~/Desktop/Glyder-IDE.command && ~/Desktop/Glyder-IDE.command`;
@@ -82,6 +86,19 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
 
   if (!open) return null;
 
+  const handleInstallApp = async () => {
+    setError('');
+    setStatus('');
+    const result = await promptInstall();
+    if (result === 'accepted') {
+      setStatus('Glyder IDE is installed! Look for it in your Start Menu, Applications, or Desktop.');
+    } else if (result === 'dismissed') {
+      setStatus('Install cancelled. You can click Install App anytime or use the single-file setup below.');
+    } else {
+      setError('Click "Open IDE in Full Tab" first — then Chrome/Edge lets you click the Install icon in the address bar.');
+    }
+  };
+
   const handleStaticDownload = (kind: 'desktop' | 'launcher') => {
     setError('');
     setStatus('');
@@ -90,10 +107,14 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
         kind === 'desktop'
           ? triggerStaticDesktopBundleDownload(os)
           : triggerStaticLauncherDownload(os);
-      setStatus(`Downloaded ${filename}. If blocked inside a preview frame, click "Open direct download link" or "Open IDE in Full Tab".`);
+      setStatus(
+        kind === 'launcher' && os === 'windows'
+          ? `Downloaded ${filename} (no zip!). Double-click it to compile & launch real GlyderIDE.exe on your PC.`
+          : `Downloaded ${filename}. Double-click to launch straight into Glyder IDE.`,
+      );
     } catch (err) {
       setError(
-        `${err instanceof Error ? err.message : 'Download blocked by preview frame.'} Use "Open direct download link" or the terminal command below.`,
+        `${err instanceof Error ? err.message : 'Download blocked by preview frame.'} Use "Open IDE in Full Tab" or the PowerShell command below.`,
       );
     }
   };
@@ -113,26 +134,19 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
     }
   };
 
-  const builderHint =
+  const primaryTitle =
     os === 'windows'
-      ? 'Includes offline IDE + Glyder.vbs + build-windows-exe.bat (.exe)'
+      ? 'Download Windows EXE Setup (Glyder-IDE-Setup.bat)'
       : os === 'macos'
-      ? 'Includes offline IDE + launch-macos.command + build-macos-dmg.command (.dmg)'
-      : 'Includes offline IDE + launch-linux.sh + build-linux-appimage.sh (.AppImage/.deb)';
+      ? 'Download macOS App Launcher (Glyder-IDE.command)'
+      : 'Download Linux Desktop Entry (glyder-ide.desktop)';
 
-  const launcherLabel =
+  const primaryDesc =
     os === 'windows'
-      ? 'Quick Windows Launcher (Glyder-IDE.bat)'
+      ? 'Single file — NO zip! Builds real native GlyderIDE.exe & Desktop shortcut on double-click.'
       : os === 'macos'
-      ? 'Quick macOS Launcher (Glyder-IDE.command)'
-      : 'Linux Desktop Entry (glyder-ide.desktop)';
-
-  const terminalTitle =
-    os === 'windows'
-      ? 'Instant Windows Launcher (PowerShell)'
-      : os === 'macos'
-      ? 'Instant macOS Launcher (Terminal)'
-      : 'Instant Linux Launcher (Bash)';
+      ? 'Single executable file — opens Glyder IDE in a standalone desktop window.'
+      : 'Single desktop entry — launches Glyder IDE directly from your desktop.';
 
   return (
     <div
@@ -153,10 +167,10 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
             />
             <div>
               <h2 className="text-sm font-semibold text-[#0f1f1b] dark:text-[#e6f2ef]">
-                Download Glyder IDE Desktop
+                Install Glyder IDE Desktop
               </h2>
               <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
-                Windows, macOS &amp; Linux — standalone IDE window only
+                No zip extraction needed — install directly or build a native .exe
               </p>
             </div>
           </div>
@@ -190,133 +204,101 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
             ))}
           </div>
 
-          <div className="space-y-2.5">
-            {backendMode === 'server' ? (
-              <a
-                href={serverDesktopUrl}
-                download={archiveName}
-                onClick={() => {
-                  setError('');
-                  setStatus(`Downloading ${archiveName}. Extract it and run the launcher inside.`);
-                }}
-                className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Package className="w-5 h-5 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold">
-                      Download {OS_LABELS[os]} Bundle (.zip)
-                    </p>
-                    <p className="text-[11px] text-white/80 truncate">{builderHint}</p>
-                  </div>
-                </div>
-                <Download className="w-4 h-4 shrink-0" />
-              </a>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleStaticDownload('desktop')}
-                className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Package className="w-5 h-5 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold">
-                      Download {OS_LABELS[os]} Bundle (.zip)
-                    </p>
-                    <p className="text-[11px] text-white/80 truncate">{builderHint}</p>
-                  </div>
-                </div>
-                <Download className="w-4 h-4 shrink-0" />
-              </button>
-            )}
+          {/* Option 1: 1-Click Native Desktop App Install (PWA) */}
+          {!isStandalone && (
+            <div className="p-3 rounded-lg border border-[#14b8a6]/40 bg-[#0f766e]/5 dark:bg-[#14b8a6]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#0f1f1b] dark:text-white flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#2dd4bf]" />
+                  Fastest: 1-Click Install App (Zero Download)
+                </p>
+                <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
+                  {canInstall
+                    ? 'Ready! Pins Glyder IDE straight to your Start Menu, Taskbar & Desktop.'
+                    : 'Open in a full Chrome or Edge tab, then click the Install icon in the address bar.'}
+                </p>
+              </div>
+              {canInstall ? (
+                <button
+                  type="button"
+                  onClick={() => void handleInstallApp()}
+                  className="px-3.5 py-2 rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white text-xs font-semibold cursor-pointer shrink-0"
+                >
+                  Install App
+                </button>
+              ) : (
+                <a
+                  href={ideUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white text-xs font-semibold shrink-0"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Open to Install
+                </a>
+              )}
+            </div>
+          )}
 
+          {/* Option 2: Single-file executable setup (NO ZIP!) */}
+          <div className="space-y-2.5">
             {backendMode === 'server' ? (
               <a
                 href={serverLauncherUrl}
                 download={launcherName}
                 onClick={() => {
                   setError('');
-                  setStatus(`Downloading ${launcherName} — opens straight into Glyder IDE.`);
+                  setStatus(
+                    os === 'windows'
+                      ? `Downloading ${launcherName} (no zip!). Double-click it to compile & launch real GlyderIDE.exe.`
+                      : `Downloading ${launcherName} — opens straight into Glyder IDE.`,
+                  );
                 }}
-                className="w-full px-4 py-2.5 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] hover:border-[#14b8a6] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Monitor className="w-4 h-4 text-[#0f766e] dark:text-[#2dd4bf] shrink-0" />
+                  <Monitor className="w-5 h-5 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-[#0f1f1b] dark:text-[#e6f2ef]">
-                      {launcherLabel}
-                    </p>
-                    <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c] truncate">
-                      Opens Glyder IDE in a frameless desktop window
-                    </p>
+                    <p className="text-xs font-semibold">{primaryTitle}</p>
+                    <p className="text-[11px] text-white/85">{primaryDesc}</p>
                   </div>
                 </div>
-                <Download className="w-4 h-4 text-[#4e635d] shrink-0" />
+                <Download className="w-4 h-4 shrink-0" />
               </a>
             ) : (
               <button
                 type="button"
                 onClick={() => handleStaticDownload('launcher')}
-                className="w-full px-4 py-2.5 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] hover:border-[#14b8a6] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <Monitor className="w-4 h-4 text-[#0f766e] dark:text-[#2dd4bf] shrink-0" />
+                  <Monitor className="w-5 h-5 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-[#0f1f1b] dark:text-[#e6f2ef]">
-                      {launcherLabel}
-                    </p>
-                    <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c] truncate">
-                      Opens Glyder IDE in a frameless desktop window
-                    </p>
+                    <p className="text-xs font-semibold">{primaryTitle}</p>
+                    <p className="text-[11px] text-white/85">{primaryDesc}</p>
                   </div>
                 </div>
-                <Download className="w-4 h-4 text-[#4e635d] shrink-0" />
+                <Download className="w-4 h-4 shrink-0" />
               </button>
+            )}
+
+            {os === 'windows' && (
+              <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c] leading-relaxed">
+                This cloud server runs Linux (no Windows compiler or code-signing cert), so instead of giving you a broken fake <code className="font-mono">.exe</code> or a <code className="font-mono">.zip</code>, double-clicking <strong>Glyder-IDE-Setup.bat</strong> uses Windows&apos; built-in .NET compiler to build a real native <strong>GlyderIDE.exe</strong> on your PC in 2 seconds and runs it automatically.
+              </p>
             )}
           </div>
 
-          <div className="p-3 rounded-lg bg-[#f4f8f6] dark:bg-[#0b1412] border border-[#d5e1dc] dark:border-[#213832] space-y-2">
-            <p className="text-[11px] font-semibold text-[#0f1f1b] dark:text-[#e6f2ef]">
-              Preview blocked the download? Use a direct link:
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={directDesktopUrl}
-                download={archiveName}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f766e] dark:text-[#2dd4bf] hover:border-[#14b8a6]"
-              >
-                <ExternalLink className="w-3 h-3" />
-                Open direct download link
-              </a>
-              <button
-                type="button"
-                onClick={() => void copyText(fullDirectDownloadUrl, 'url')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] cursor-pointer"
-              >
-                {copiedUrl ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                {copiedUrl ? 'Link Copied' : 'Copy Download Link'}
-              </button>
-              <a
-                href={ideUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6]"
-              >
-                <ExternalLink className="w-3 h-3" />
-                Open IDE in Full Tab
-              </a>
-            </div>
-            <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
-              On Chrome or Edge in a full tab, click the <strong>Install</strong> icon in the address bar to pin Glyder IDE directly as a native app window.
-            </p>
-          </div>
-
+          {/* Option 3: One-line PowerShell / Terminal command */}
           <div className="p-3 rounded-lg bg-[#f4f8f6] dark:bg-[#0b1412] border border-[#d5e1dc] dark:border-[#213832] space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold text-[#0f1f1b] dark:text-[#e6f2ef] flex items-center gap-1.5">
                 <Terminal className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#2dd4bf]" />
-                {terminalTitle}
+                {os === 'windows'
+                  ? 'Or Build & Run GlyderIDE.exe via PowerShell'
+                  : os === 'macos'
+                  ? 'Instant macOS Launcher (Terminal)'
+                  : 'Instant Linux Launcher (Bash)'}
               </p>
               <button
                 type="button"
@@ -324,15 +306,51 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
                 className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded bg-[#0f766e] hover:bg-[#0d625b] text-white cursor-pointer shrink-0"
               >
                 {copiedCmd ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                {copiedCmd ? 'Copied!' : 'Copy Command'}
+                {copiedCmd ? 'Copied!' : 'Copy'}
               </button>
             </div>
-            <pre className="p-2 rounded bg-white dark:bg-[#101c19] border border-[#d5e1dc] dark:border-[#213832] text-[10px] font-mono text-[#374151] dark:text-[#c8ddd7] overflow-x-auto whitespace-pre-wrap break-all">
+            <pre className="p-2 rounded bg-white dark:bg-[#101c19] border border-[#d5e1dc] dark:border-[#213832] text-[10px] font-mono text-[#374151] dark:text-[#c8ddd7] overflow-x-auto whitespace-pre-wrap break-all max-h-24">
               {quickCommand}
             </pre>
-            <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
-              Creates a local Glyder shortcut on your Desktop and launches the standalone IDE immediately (no remote scripts).
-            </p>
+          </div>
+
+          {/* Secondary optional offline Electron zip bundle */}
+          <div className="pt-2 border-t border-[#d5e1dc] dark:border-[#213832] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="text-[#4e635d] dark:text-[#8aa39c] flex items-center gap-1.5">
+              <Package className="w-3.5 h-3.5" />
+              Need offline Electron source bundle?
+            </span>
+            <div className="flex items-center gap-3">
+              {directLauncherUrl && (
+                <a
+                  href={directLauncherUrl}
+                  download={launcherName}
+                  className="text-[#0f766e] dark:text-[#2dd4bf] hover:underline"
+                >
+                  Direct setup link
+                </a>
+              )}
+              <a
+                href={directDesktopUrl}
+                download={archiveName}
+                onClick={(e) => {
+                  if (backendMode === 'static') {
+                    e.preventDefault();
+                    handleStaticDownload('desktop');
+                  }
+                }}
+                className="text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f766e] dark:hover:text-[#2dd4bf] hover:underline"
+              >
+                {archiveName}
+              </a>
+              <button
+                type="button"
+                onClick={() => void copyText(fullDirectDownloadUrl, 'url')}
+                className="text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f766e] cursor-pointer"
+              >
+                {copiedUrl ? 'Copied' : 'Copy URL'}
+              </button>
+            </div>
           </div>
 
           {status && (

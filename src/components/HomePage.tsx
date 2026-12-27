@@ -20,8 +20,8 @@ import {
   triggerStaticDesktopBundleDownload,
   triggerStaticLauncherDownload,
 } from '../lib/localEngine';
+import { usePwaInstall } from '../lib/pwaInstall';
 import { FlyingGlyderOverlay } from './FlyingGlyderOverlay';
-import { GlyderTree } from './GlyderTree';
 import { IdeShowcase } from './IdeShowcase';
 import { Reveal } from './Reveal';
 import type { RuntimeInfo } from '../types';
@@ -84,9 +84,9 @@ const OS_META: Record<
   windows: {
     label: 'Windows',
     archive: 'glyder-ide-windows.zip',
-    launcher: 'Glyder-IDE.bat',
+    launcher: 'Glyder-IDE-Setup.bat',
     requirement: 'Windows 10 or 11 (x64 / ARM64)',
-    note: 'Includes offline IDE bundle, silent Glyder.vbs launcher, Glyder.bat, and build-windows-exe.bat to compile real Glyder-Setup.exe & Glyder-Portable.exe installers.',
+    note: 'Single-file setup (NO zip!). Double-click Glyder-IDE-Setup.bat to compile a real native GlyderIDE.exe using Windows built-in .NET, create a Desktop shortcut, and launch immediately.',
     cmdTitle: 'PowerShell',
   },
   macos: {
@@ -94,7 +94,7 @@ const OS_META: Record<
     archive: 'glyder-ide-macos.zip',
     launcher: 'Glyder-IDE.command',
     requirement: 'macOS 12+ (Apple Silicon & Intel)',
-    note: 'Includes offline IDE bundle, launch-macos.command, and build-macos-dmg.command to package a native .dmg desktop app.',
+    note: 'Single executable launcher that opens Glyder IDE straight into a standalone desktop window. Offline Electron .dmg builder bundle available below.',
     cmdTitle: 'Terminal',
   },
   linux: {
@@ -102,7 +102,7 @@ const OS_META: Record<
     archive: 'glyder-ide-linux.zip',
     launcher: 'glyder-ide.desktop',
     requirement: 'Ubuntu, Fedora, Arch, Debian (64-bit)',
-    note: 'Includes offline IDE bundle, launch-linux.sh, and build-linux-appimage.sh to create native AppImage and .deb packages.',
+    note: 'Single desktop entry that launches Glyder IDE directly from your desktop. Offline AppImage/.deb builder bundle available below.',
     cmdTitle: 'Bash',
   },
 };
@@ -133,11 +133,10 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
   const [downloadErr, setDownloadErr] = useState('');
   const [backendMode, setBackendMode] = useState<'server' | 'static'>('static');
   const [copiedCmd, setCopiedCmd] = useState(false);
+  const { canInstall, isStandalone, promptInstall } = usePwaInstall();
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [archImgFailed, setArchImgFailed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [heroParallax, setHeroParallax] = useState(0);
-  const [perchState, setPerchState] = useState<'start' | 'flying' | 'end'>('start');
   const [flightEnabled, setFlightEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem('glyder.flightEnabled') !== 'false';
@@ -147,8 +146,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
   });
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const startPerchRef = useRef<HTMLDivElement | null>(null);
-  const endPerchRef = useRef<HTMLDivElement | null>(null);
+  const heroMediaRef = useRef<HTMLDivElement | null>(null);
 
   const toggleFlight = () => {
     setFlightEnabled((prev) => {
@@ -180,8 +178,10 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
       if (raf) return;
       raf = window.requestAnimationFrame(() => {
         raf = 0;
-        const y = Math.min(480, el.scrollTop);
-        setHeroParallax(y * 0.08);
+        if (heroMediaRef.current) {
+          const y = Math.min(480, el.scrollTop);
+          heroMediaRef.current.style.transform = `translate3d(0, ${(y * 0.08).toFixed(1)}px, 0)`;
+        }
       });
     };
     el.addEventListener('scroll', onScroll, { passive: true });
@@ -204,8 +204,8 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
 
   const quickCommand = useMemo(() => {
     if (selectedOs === 'windows') {
-      const safeUrl = ideUrl.replace(/'/g, "''");
-      return `$u='${safeUrl}'; $p="$env:USERPROFILE\\Desktop\\Glyder-IDE.bat"; "@echo off\`r\`nwhere msedge >nul 2>nul && (start \`"\`" msedge --app=\`"$u\`" & exit /b 0)\`r\`nwhere chrome >nul 2>nul && (start \`"\`" chrome --app=\`"$u\`" & exit /b 0)\`r\`nstart \`"\`" \`"$u\`"" | Set-Content -Encoding ASCII $p; Start-Process $p`;
+      const safeUrl = ideUrl.replace(/"/g, '');
+      return `$u="${safeUrl}"; $d="$env:LOCALAPPDATA\\GlyderIDE"; New-Item -ItemType Directory -Force $d | Out-Null; $cs="$d\\G.cs"; $exe="$d\\GlyderIDE.exe"; "using System;using System.Diagnostics;static class P{static void Main(){try{Process.Start('msedge','--app=$u --new-window')}catch{try{Process.Start('chrome','--app=$u --new-window')}catch{Process.Start('$u')}}}}" | Set-Content $cs; $csc="$env:SystemRoot\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe"; if(Test-Path $csc){ & $csc /nologo /target:winexe /out:$exe $cs; Remove-Item $cs -Force; $s=(New-Object -COM WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\\Glyder IDE.lnk'); $s.TargetPath=$exe; $s.Save(); Start-Process $exe } else { Start-Process $u }`;
     }
     if (selectedOs === 'macos') {
       return `cat <<'EOF' > ~/Desktop/Glyder-IDE.command\n#!/usr/bin/env bash\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\nEOF\nchmod +x ~/Desktop/Glyder-IDE.command && ~/Desktop/Glyder-IDE.command`;
@@ -227,10 +227,14 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
         kind === 'desktop'
           ? triggerStaticDesktopBundleDownload(selectedOs)
           : triggerStaticLauncherDownload(selectedOs);
-      setDownloadedMsg(`Downloaded ${name} — opens straight into Glyder IDE (no homepage). If your browser blocked it, click "Direct download link" below.`);
+      setDownloadedMsg(
+        kind === 'launcher' && selectedOs === 'windows'
+          ? `Downloaded ${name} (no zip!). Double-click it to compile & launch real GlyderIDE.exe on your PC.`
+          : `Downloaded ${name} — opens straight into Glyder IDE (no homepage).`,
+      );
     } catch (err) {
       setDownloadErr(
-        `${err instanceof Error ? err.message : 'Download blocked.'} Use "Direct download link" or the ${osInfo.cmdTitle} command below.`,
+        `${err instanceof Error ? err.message : 'Download blocked.'} Use "Open to Install" or the ${osInfo.cmdTitle} command below.`,
       );
     }
   };
@@ -250,14 +254,11 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
       ref={scrollRef}
       className="relative h-screen w-screen overflow-y-auto overflow-x-hidden scroll-smooth bg-[#f7faf8] dark:bg-[#0b1412] text-[#0f1f1b] dark:text-[#e6f2ef]"
     >
-      {/* Scroll-linked Flying Glyder Logo (Top-Right Tree -> Bottom-Left Tree) */}
+      {/* Scroll-linked Flying Glyder Logo + Wind Ribbon Trail */}
       <FlyingGlyderOverlay
         scrollRef={scrollRef}
-        startPerchRef={startPerchRef}
-        endPerchRef={endPerchRef}
         logoSrc={`${base}assets/glyder-logo.png`}
         enabled={flightEnabled}
-        onPerchChange={setPerchState}
       />
 
       {/* Sticky Top Navigation */}
@@ -375,15 +376,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             className="glyder-float-reverse pointer-events-none absolute top-16 -right-28 w-[26rem] h-[26rem] rounded-full bg-[#5eead4]/16 dark:bg-[#0f766e]/20 blur-3xl"
           />
 
-          {/* Starting Launch Tree framed cleanly on the top-right side */}
-          <GlyderTree
-            side="right"
-            perchRef={startPerchRef}
-            isPerched={perchState === 'start'}
-            className="absolute top-2 right-0 sm:right-1 lg:right-3 w-28 h-36 sm:w-44 sm:h-56 lg:w-60 lg:h-76 z-0 lg:z-10 opacity-90 lg:opacity-95"
-          />
-
-          <div className="relative z-10 max-w-[1200px] mx-auto px-6 pt-16 pb-16 lg:pt-20 lg:pb-20 lg:pr-44 xl:pr-6">
+          <div className="relative z-10 max-w-[1200px] mx-auto px-6 pt-16 pb-16 lg:pt-20 lg:pb-20">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch">
               <div className="lg:col-span-6 flex flex-col justify-center">
                 <p className="glyder-hero-enter text-xs font-medium text-[#0f766e] dark:text-[#2dd4bf] mb-4">
@@ -420,8 +413,9 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
               </div>
 
               <div
+                ref={heroMediaRef}
                 className="lg:col-span-6 flex items-stretch glyder-hero-enter-delay-2"
-                style={{ transform: `translate3d(0, ${heroParallax.toFixed(1)}px, 0)` }}
+                style={{ willChange: 'transform' }}
               >
                 {!heroImgFailed ? (
                   <div className="w-full rounded-xl overflow-hidden border border-[#d5e1dc] dark:border-[#213832] bg-[#eef4f1] dark:bg-[#101c19] shadow-lg transition-transform duration-500 hover:scale-[1.015]">
@@ -706,60 +700,73 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 )}
               </div>
 
-              <div className="md:col-span-5 flex flex-col gap-3">
-                {backendMode === 'server' ? (
-                  <a
-                    href={serverDesktopUrl}
-                    download={osInfo.archive}
-                    onClick={() => {
-                      setDownloadErr('');
-                      setDownloadedMsg(`Downloading ${osInfo.archive} — extract and run the launcher inside.`);
-                    }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    Download {osInfo.label} Bundle (.zip)
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => triggerStaticDownload('desktop')}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    Download {osInfo.label} Bundle (.zip)
-                  </button>
-                )}
-
+              <div className="md:col-span-5 flex flex-col gap-2.5">
                 {backendMode === 'server' ? (
                   <a
                     href={serverLauncherUrl}
                     download={osInfo.launcher}
                     onClick={() => {
                       setDownloadErr('');
-                      setDownloadedMsg(`Downloading ${osInfo.launcher} — opens straight into Glyder IDE.`);
+                      setDownloadedMsg(
+                        selectedOs === 'windows'
+                          ? `Downloading ${osInfo.launcher} (no zip!). Double-click to build & launch real GlyderIDE.exe.`
+                          : `Downloading ${osInfo.launcher} — opens straight into Glyder IDE.`,
+                      );
                     }}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors cursor-pointer"
                   >
-                    Quick Launcher ({osInfo.launcher})
+                    <Download className="w-4 h-4" />
+                    {selectedOs === 'windows' ? 'Download EXE Setup (No Zip)' : `Download ${osInfo.launcher}`}
                   </a>
                 ) : (
                   <button
                     type="button"
                     onClick={() => triggerStaticDownload('launcher')}
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors cursor-pointer"
                   >
-                    Quick Launcher ({osInfo.launcher})
+                    <Download className="w-4 h-4" />
+                    {selectedOs === 'windows' ? 'Download EXE Setup (No Zip)' : `Download ${osInfo.launcher}`}
                   </button>
                 )}
+
+                {!isStandalone && canInstall ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setDownloadErr('');
+                      const res = await promptInstall();
+                      if (res === 'accepted') {
+                        setDownloadedMsg('Glyder IDE installed directly to your Desktop & Start Menu!');
+                      }
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold rounded-md border border-[#14b8a6] bg-[#0f766e]/10 text-[#0f766e] dark:text-[#2dd4bf] hover:bg-[#0f766e]/20 transition-colors cursor-pointer"
+                  >
+                    1-Click Install App (Chrome / Edge)
+                  </button>
+                ) : !isStandalone ? (
+                  <a
+                    href={ideUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open to Install App (No Download)
+                  </a>
+                ) : null}
 
                 <a
                   href={directDesktopUrl}
                   download={osInfo.archive}
-                  className="inline-flex items-center justify-center gap-1.5 text-xs text-[#0f766e] dark:text-[#2dd4bf] hover:underline"
+                  onClick={(e) => {
+                    if (backendMode === 'static') {
+                      e.preventDefault();
+                      triggerStaticDownload('desktop');
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 text-[11px] text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f766e] dark:hover:text-[#2dd4bf] hover:underline"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Direct download link ({osInfo.archive})
+                  Optional offline Electron bundle ({osInfo.archive})
                 </a>
               </div>
             </div>
@@ -834,15 +841,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             className="glyder-float-slow pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[36rem] h-[20rem] rounded-full bg-[#14b8a6]/14 dark:bg-[#2dd4bf]/14 blur-3xl"
           />
 
-          {/* Destination Landing Tree framed cleanly on the bottom-left side */}
-          <GlyderTree
-            side="left"
-            perchRef={endPerchRef}
-            isPerched={perchState === 'end'}
-            className="absolute bottom-0 left-0 sm:left-2 lg:left-4 w-28 h-36 sm:w-48 sm:h-60 lg:w-64 lg:h-76 z-0 lg:z-10 opacity-90 lg:opacity-95"
-          />
-
-          <Reveal className="relative z-10 max-w-[1200px] mx-auto px-6 pt-20 pb-36 sm:py-28 text-center space-y-5">
+          <Reveal className="relative z-10 max-w-[1200px] mx-auto px-6 py-24 text-center space-y-5">
             <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white">
               Try Glyder IDE right in your browser
             </h2>
