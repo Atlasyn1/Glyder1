@@ -1672,20 +1672,25 @@ export const localEngine = {
   },
 };
 
-export function triggerStaticLauncherDownload(os: 'windows' | 'macos' | 'linux'): string {
+function getStaticIdeUrl(): string {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://glyder.app';
-  const ideUrl = `${origin}/?mode=ide`;
+  const base = import.meta.env.BASE_URL || '/';
+  return `${origin}${base}?mode=ide`;
+}
+
+export function triggerStaticLauncherDownload(os: 'windows' | 'macos' | 'linux'): string {
+  const ideUrl = getStaticIdeUrl();
   let filename = 'Glyder-IDE.bat';
   let content = `@echo off\r\ntitle Glyder IDE\r\nwhere msedge >nul 2>nul && (start "" msedge --app="${ideUrl}" & exit /b 0)\r\nwhere chrome >nul 2>nul && (start "" chrome --app="${ideUrl}" & exit /b 0)\r\nstart "" "${ideUrl}"\r\n`;
   let mime = 'application/octet-stream';
 
   if (os === 'macos') {
     filename = 'Glyder-IDE.command';
-    content = `#!/bin/bash\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\n`;
+    content = `#!/usr/bin/env bash\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\n`;
     mime = 'text/plain';
   } else if (os === 'linux') {
     filename = 'glyder-ide.desktop';
-    content = `[Desktop Entry]\nName=Glyder IDE\nExec=xdg-open "${ideUrl}"\nType=Application\nCategories=Development;IDE;\n`;
+    content = `[Desktop Entry]\nName=Glyder IDE\nExec=xdg-open "${ideUrl}"\nType=Application\nCategories=Development;IDE;\nTerminal=false\n`;
     mime = 'application/x-desktop';
   }
 
@@ -1694,8 +1699,7 @@ export function triggerStaticLauncherDownload(os: 'windows' | 'macos' | 'linux')
 }
 
 export function triggerStaticDesktopBundleDownload(os: 'windows' | 'macos' | 'linux'): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://glyder.app';
-  const ideUrl = `${origin}/?mode=ide`;
+  const ideUrl = getStaticIdeUrl();
   const filename = `glyder-ide-${os}.zip`;
 
   const pkg = {
@@ -1707,8 +1711,8 @@ export function triggerStaticDesktopBundleDownload(os: 'windows' | 'macos' | 'li
     scripts: {
       start: 'electron .',
       'build:win': 'electron-builder --win nsis portable',
-      'build:mac': 'electron-builder --mac',
-      'build:linux': 'electron-builder --linux',
+      'build:mac': 'electron-builder --mac dmg',
+      'build:linux': 'electron-builder --linux AppImage deb',
     },
     devDependencies: {
       electron: '^33.0.0',
@@ -1717,7 +1721,7 @@ export function triggerStaticDesktopBundleDownload(os: 'windows' | 'macos' | 'li
     build: {
       appId: 'dev.chord.glyder',
       productName: 'Glyder IDE',
-      directories: { output: 'dist-exe' },
+      directories: { output: 'dist-desktop' },
       files: ['electron-main.cjs', 'package.json'],
       win: {
         target: [
@@ -1725,6 +1729,16 @@ export function triggerStaticDesktopBundleDownload(os: 'windows' | 'macos' | 'li
           { target: 'portable', arch: ['x64'] },
         ],
         artifactName: 'Glyder-${version}-${target}.${ext}',
+      },
+      mac: {
+        target: [{ target: 'dmg' }],
+        category: 'public.app-category.developer-tools',
+        artifactName: 'Glyder-${version}.${ext}',
+      },
+      linux: {
+        target: [{ target: 'AppImage' }, { target: 'deb' }],
+        category: 'Development',
+        artifactName: 'Glyder-${version}.${ext}',
       },
     },
   };
@@ -1752,10 +1766,17 @@ app.whenReady().then(createWindow);
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 `;
 
-  const winBat = `@echo off\r\ntitle Glyder IDE\r\ncd /d "%~dp0"\r\nif exist "dist-exe\\Glyder-1.0.0-portable.exe" (start "" "dist-exe\\Glyder-1.0.0-portable.exe" & exit /b 0)\r\nif exist "node_modules\\.bin\\electron.cmd" (start "" "node_modules\\.bin\\electron.cmd" . & exit /b 0)\r\nwhere msedge >nul 2>nul && (start "" msedge --app="${ideUrl}" & exit /b 0)\r\nwhere chrome >nul 2>nul && (start "" chrome --app="${ideUrl}" & exit /b 0)\r\nstart "" "${ideUrl}"\r\n`;
+  const winBat = `@echo off\r\ntitle Glyder IDE\r\ncd /d "%~dp0"\r\nif exist "dist-desktop\\Glyder-1.0.0-portable.exe" (start "" "dist-desktop\\Glyder-1.0.0-portable.exe" & exit /b 0)\r\nif exist "node_modules\\.bin\\electron.cmd" (start "" "node_modules\\.bin\\electron.cmd" . & exit /b 0)\r\nwhere msedge >nul 2>nul && (start "" msedge --app="${ideUrl}" & exit /b 0)\r\nwhere chrome >nul 2>nul && (start "" chrome --app="${ideUrl}" & exit /b 0)\r\nstart "" "${ideUrl}"\r\n`;
   const winVbs = `Set WshShell = CreateObject("WScript.Shell")\r\nstrPath = CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName)\r\nWshShell.Run """" & strPath & "\\Glyder.bat""", 0, False\r\n`;
-  const buildExeBat = `@echo off\r\ntitle Build Glyder Windows EXE\r\ncd /d "%~dp0"\r\ncall npm install\r\ncall npm run build:win\r\nif exist "dist-exe" start "" "dist-exe"\r\npause\r\n`;
-  const readme = `Glyder IDE Desktop (${os})\r\n\r\n1. Double-click Glyder.vbs (or Glyder.bat) to launch Glyder IDE directly in its own app window.\r\n2. To build native Glyder-Setup.exe & Glyder-Portable.exe on Windows, double-click build-windows-exe.bat (requires Node.js 18+).\r\n`;
+  const buildExeBat = `@echo off\r\ntitle Build Glyder Windows EXE\r\ncd /d "%~dp0"\r\ncall npm install\r\ncall npm run build:win\r\nif exist "dist-desktop" start "" "dist-desktop"\r\npause\r\n`;
+
+  const macLaunch = `#!/usr/bin/env bash\ncd "$(dirname "$0")"\nif [ -x "./node_modules/.bin/electron" ]; then\n  ./node_modules/.bin/electron .\n  exit 0\nfi\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\n`;
+  const macBuild = `#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\nnpm install\nnpm run build:mac\nopen dist-desktop\n`;
+
+  const linuxLaunch = `#!/usr/bin/env bash\ncd "$(dirname "$0")"\nif [ -x "./node_modules/.bin/electron" ]; then\n  ./node_modules/.bin/electron .\n  exit 0\nfi\nif command -v google-chrome >/dev/null 2>&1; then\n  google-chrome --app="${ideUrl}" &\nelif command -v chromium >/dev/null 2>&1; then\n  chromium --app="${ideUrl}" &\nelse\n  xdg-open "${ideUrl}"\nfi\n`;
+  const linuxBuild = `#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\nnpm install\nnpm run build:linux\nls -lh dist-desktop\n`;
+
+  const readme = `Glyder IDE Desktop (${os})\r\n\r\nWindows:\r\n  1. Double-click Glyder.vbs (or Glyder.bat) to launch Glyder IDE directly in its own app window.\r\n  2. Run build-windows-exe.bat to build native Glyder-Setup.exe & Glyder-Portable.exe (requires Node.js 18+).\r\n\r\nmacOS:\r\n  1. Run ./launch-macos.command to open Glyder IDE as a standalone app window.\r\n  2. Run ./build-macos-dmg.command to build a native .dmg installer (requires Node.js 18+).\r\n\r\nLinux:\r\n  1. Run ./launch-linux.sh to open Glyder IDE as a standalone app window.\r\n  2. Run ./build-linux-appimage.sh to build .AppImage and .deb packages (requires Node.js 18+).\r\n`;
 
   const blob = buildZipBlob([
     { name: 'glyder-ide/package.json', data: JSON.stringify(pkg, null, 2) },
@@ -1763,6 +1784,10 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
     { name: 'glyder-ide/Glyder.bat', data: winBat },
     { name: 'glyder-ide/Glyder.vbs', data: winVbs },
     { name: 'glyder-ide/build-windows-exe.bat', data: buildExeBat },
+    { name: 'glyder-ide/launch-macos.command', data: macLaunch, executable: true },
+    { name: 'glyder-ide/build-macos-dmg.command', data: macBuild, executable: true },
+    { name: 'glyder-ide/launch-linux.sh', data: linuxLaunch, executable: true },
+    { name: 'glyder-ide/build-linux-appimage.sh', data: linuxBuild, executable: true },
     { name: 'glyder-ide/README.txt', data: readme },
   ]);
   triggerBlobDownload(blob, filename);

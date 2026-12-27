@@ -561,6 +561,12 @@ const PORT = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === 'production';
 
 async function start(): Promise<void> {
+  // Always serve pre-built static desktop downloads directly (application/zip) before SPA fallback
+  const downloadsDir = path.resolve(process.cwd(), 'public', 'downloads');
+  if (fs.existsSync(downloadsDir)) {
+    app.use('/downloads', express.static(downloadsDir));
+  }
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

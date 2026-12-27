@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -36,11 +36,21 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
     if (ua.includes('linux')) return 'linux';
     return 'windows';
   });
-  const [busy, setBusy] = useState<'' | 'desktop' | 'launcher'>('');
+  const [backendMode, setBackendMode] = useState<'server' | 'static'>('static');
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [copiedCmd, setCopiedCmd] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void detectBackendMode().then((mode) => {
+      if (active) setBackendMode(mode);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const origin = useMemo(
     () => (typeof window !== 'undefined' ? window.location.origin : ''),
@@ -48,8 +58,14 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
   );
 
   const base = import.meta.env.BASE_URL || '/';
-  const directDesktopUrl = `${origin}/api/download/desktop?os=${os}`;
-  const directLauncherUrl = `${origin}/api/download/launcher?os=${os}`;
+  const archiveName = `glyder-ide-${os}.zip`;
+  const launcherName =
+    os === 'windows' ? 'Glyder-IDE.bat' : os === 'macos' ? 'Glyder-IDE.command' : 'glyder-ide.desktop';
+  const serverDesktopUrl = `/api/download/desktop?os=${os}`;
+  const serverLauncherUrl = `/api/download/launcher?os=${os}`;
+  const staticDesktopZipUrl = `${base}downloads/${archiveName}`;
+  const directDesktopUrl = backendMode === 'server' ? serverDesktopUrl : staticDesktopZipUrl;
+  const fullDirectDownloadUrl = backendMode === 'server' ? `${origin}${serverDesktopUrl}` : `${origin}${staticDesktopZipUrl}`;
   const ideUrl = `${origin}${base}?mode=ide`;
 
   // Safe local launcher one-liners: they only write a tiny local shortcut file on the user's Desktop.
@@ -66,49 +82,19 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
 
   if (!open) return null;
 
-  const handleDownload = async (kind: 'desktop' | 'launcher') => {
+  const handleStaticDownload = (kind: 'desktop' | 'launcher') => {
     setError('');
     setStatus('');
-    setBusy(kind);
     try {
-      const mode = await detectBackendMode();
-      if (mode === 'static') {
-        const filename =
-          kind === 'desktop'
-            ? triggerStaticDesktopBundleDownload(os)
-            : triggerStaticLauncherDownload(os);
-        setStatus(`Triggered download for ${filename}. If blocked inside preview, click "Open IDE in Full Tab" and retry.`);
-        return;
-      }
-
-      const url = kind === 'desktop' ? directDesktopUrl : directLauncherUrl;
       const filename =
         kind === 'desktop'
-          ? `glyder-ide-${os}.zip`
-          : os === 'windows'
-          ? 'Glyder-IDE.bat'
-          : os === 'macos'
-          ? 'Glyder-IDE.command'
-          : 'glyder-ide.desktop';
-
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error(`Server returned HTTP ${resp.status}.`);
-      const blob = await resp.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
-      setStatus(`Downloaded ${filename} (${Math.round(blob.size / 1024)} KB). Extract it and run the launcher inside.`);
+          ? triggerStaticDesktopBundleDownload(os)
+          : triggerStaticLauncherDownload(os);
+      setStatus(`Downloaded ${filename}. If blocked inside a preview frame, click "Open direct download link" or "Open IDE in Full Tab".`);
     } catch (err) {
       setError(
         `${err instanceof Error ? err.message : 'Download blocked by preview frame.'} Use "Open direct download link" or the terminal command below.`,
       );
-    } finally {
-      setBusy('');
     }
   };
 
@@ -205,41 +191,89 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
           </div>
 
           <div className="space-y-2.5">
-            <button
-              disabled={busy !== ''}
-              onClick={() => void handleDownload('desktop')}
-              className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] disabled:opacity-60 text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <Package className="w-5 h-5 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold">
-                    {busy === 'desktop' ? 'Preparing bundle...' : `Download ${OS_LABELS[os]} Bundle (.zip)`}
-                  </p>
-                  <p className="text-[11px] text-white/80 truncate">{builderHint}</p>
+            {backendMode === 'server' ? (
+              <a
+                href={serverDesktopUrl}
+                download={archiveName}
+                onClick={() => {
+                  setError('');
+                  setStatus(`Downloading ${archiveName}. Extract it and run the launcher inside.`);
+                }}
+                className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Package className="w-5 h-5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">
+                      Download {OS_LABELS[os]} Bundle (.zip)
+                    </p>
+                    <p className="text-[11px] text-white/80 truncate">{builderHint}</p>
+                  </div>
                 </div>
-              </div>
-              <Download className="w-4 h-4 shrink-0" />
-            </button>
+                <Download className="w-4 h-4 shrink-0" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleStaticDownload('desktop')}
+                className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Package className="w-5 h-5 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">
+                      Download {OS_LABELS[os]} Bundle (.zip)
+                    </p>
+                    <p className="text-[11px] text-white/80 truncate">{builderHint}</p>
+                  </div>
+                </div>
+                <Download className="w-4 h-4 shrink-0" />
+              </button>
+            )}
 
-            <button
-              disabled={busy !== ''}
-              onClick={() => void handleDownload('launcher')}
-              className="w-full px-4 py-2.5 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] hover:border-[#14b8a6] disabled:opacity-60 text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <Monitor className="w-4 h-4 text-[#0f766e] dark:text-[#2dd4bf] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#0f1f1b] dark:text-[#e6f2ef]">
-                    {busy === 'launcher' ? 'Preparing launcher...' : launcherLabel}
-                  </p>
-                  <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c] truncate">
-                    Opens Glyder IDE in a frameless desktop window
-                  </p>
+            {backendMode === 'server' ? (
+              <a
+                href={serverLauncherUrl}
+                download={launcherName}
+                onClick={() => {
+                  setError('');
+                  setStatus(`Downloading ${launcherName} — opens straight into Glyder IDE.`);
+                }}
+                className="w-full px-4 py-2.5 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] hover:border-[#14b8a6] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Monitor className="w-4 h-4 text-[#0f766e] dark:text-[#2dd4bf] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#0f1f1b] dark:text-[#e6f2ef]">
+                      {launcherLabel}
+                    </p>
+                    <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c] truncate">
+                      Opens Glyder IDE in a frameless desktop window
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <Download className="w-4 h-4 text-[#4e635d] shrink-0" />
-            </button>
+                <Download className="w-4 h-4 text-[#4e635d] shrink-0" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleStaticDownload('launcher')}
+                className="w-full px-4 py-2.5 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] hover:border-[#14b8a6] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Monitor className="w-4 h-4 text-[#0f766e] dark:text-[#2dd4bf] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-[#0f1f1b] dark:text-[#e6f2ef]">
+                      {launcherLabel}
+                    </p>
+                    <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c] truncate">
+                      Opens Glyder IDE in a frameless desktop window
+                    </p>
+                  </div>
+                </div>
+                <Download className="w-4 h-4 text-[#4e635d] shrink-0" />
+              </button>
+            )}
           </div>
 
           <div className="p-3 rounded-lg bg-[#f4f8f6] dark:bg-[#0b1412] border border-[#d5e1dc] dark:border-[#213832] space-y-2">
@@ -249,8 +283,7 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
             <div className="flex flex-wrap items-center gap-2">
               <a
                 href={directDesktopUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                download={archiveName}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f766e] dark:text-[#2dd4bf] hover:border-[#14b8a6]"
               >
                 <ExternalLink className="w-3 h-3" />
@@ -258,7 +291,7 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
               </a>
               <button
                 type="button"
-                onClick={() => void copyText(directDesktopUrl, 'url')}
+                onClick={() => void copyText(fullDirectDownloadUrl, 'url')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] cursor-pointer"
               >
                 {copiedUrl ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}

@@ -13,6 +13,7 @@ import {
   Globe,
   History,
   Home,
+  Maximize2,
   Moon,
   Network,
   PanelBottom,
@@ -167,6 +168,8 @@ export default function App() {
   const [activity, setActivity] = useState<ActivityId>('explorer');
   const [showRightPanel, setShowRightPanel] = useState(true);
   const [rightTab, setRightTab] = useState<RightPanelTab>('browser');
+  const [browserFullscreen, setBrowserFullscreen] = useState(false);
+  const [activePreviewPath, setActivePreviewPath] = useState<string>('index.html');
   const [showBottomPanel, setShowBottomPanel] = useState(true);
   const [bottomTab, setBottomTab] = useState<BottomPanelTab>('terminal');
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -281,6 +284,9 @@ export default function App() {
       } else if (mod && e.key.toLowerCase() === 'w' && activeTabPath) {
         e.preventDefault();
         handleCloseTab(activeTabPath);
+      } else if (e.key === 'Escape' && browserFullscreen) {
+        e.preventDefault();
+        setBrowserFullscreen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -602,6 +608,24 @@ export default function App() {
       }
     }
 
+    // Always launch web files directly inside Glyder's built-in Browser (instant, zero 502 server roundtrip!)
+    if (/\.(?:html?|css|svg)$/i.test(targetPath)) {
+      const previewTarget = /\.html?|svg$/i.test(targetPath) ? targetPath : 'index.html';
+      setActivePreviewPath(previewTarget);
+      await loadPreviewAssets(activeProjectId);
+      setShowRightPanel(true);
+      setRightTab('browser');
+      setShowBottomPanel(true);
+      setBottomTab('output');
+      setOutputLog((prev) => [
+        ...prev,
+        `▶ Running ${targetPath}...`,
+        `✓ Opened ${previewTarget} in Glyder Browser (live console, network capture & API tester ready).\n`,
+      ]);
+      api.createSnapshot(activeProjectId, `Before previewing ${targetPath}`, 'run').catch(() => {});
+      return;
+    }
+
     setShowBottomPanel(true);
     setBottomTab('output');
     setOutputLog((prev) => [...prev, `▶ Running ${targetPath}...`]);
@@ -609,6 +633,8 @@ export default function App() {
     try {
       const res = await api.runFile(activeProjectId, targetPath);
       if (res.openPreview) {
+        setActivePreviewPath(targetPath);
+        await loadPreviewAssets(activeProjectId);
         setShowRightPanel(true);
         setRightTab('browser');
       }
@@ -620,7 +646,7 @@ export default function App() {
     } catch (err) {
       setOutputLog((prev) => [...prev, `[Error] ${err instanceof Error ? err.message : 'Execution failed'}\n`]);
     }
-  }, [activeProjectId, activeTabPath, projects, pushDiagnostics, saveFile, tabs]);
+  }, [activeProjectId, activeTabPath, loadPreviewAssets, projects, pushDiagnostics, saveFile, tabs]);
 
   const handleBrowserLog = useCallback((log: BrowserLog) => {
     setBrowserLogs((prev) => [log, ...prev].slice(0, 100));
@@ -1044,11 +1070,23 @@ export default function App() {
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={() => void handleRunActive()}
-            title="Run active file or project"
+            title="Run active file or open in Glyder Browser"
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5" />
             Run
+          </button>
+          <button
+            onClick={() => {
+              setRightTab('browser');
+              setShowRightPanel(true);
+              setBrowserFullscreen(true);
+            }}
+            title="Open Full-Screen Glyder Browser (with API Tester & DevTools)"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Globe className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#2dd4bf]" />
+            <span className="hidden md:inline">Browser</span>
           </button>
           <button
             onClick={() => setDownloadOpen(true)}
@@ -1340,29 +1378,40 @@ export default function App() {
                   style={{ width: layout.rightWidth }}
                   className="hidden lg:flex flex-col shrink-0 overflow-hidden bg-white dark:bg-[#101c19]"
                 >
-                  <div className="h-9 px-2 flex items-center gap-1 border-b border-[#d5e1dc] dark:border-[#213832] shrink-0">
-                    <button
-                      onClick={() => setRightTab('browser')}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors cursor-pointer ${
-                        rightTab === 'browser'
-                          ? 'bg-[#ebf2ef] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] font-medium'
-                          : 'text-[#4e635d] dark:text-[#8aa39c]'
-                      }`}
-                    >
-                      <Globe className="w-3.5 h-3.5" />
-                      Browser Preview
-                    </button>
-                    <button
-                      onClick={() => setRightTab('ai')}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors cursor-pointer ${
-                        rightTab === 'ai'
-                          ? 'bg-[#ebf2ef] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] font-medium'
-                          : 'text-[#4e635d] dark:text-[#8aa39c]'
-                      }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      AI Assistant
-                    </button>
+                  <div className="h-9 px-2 flex items-center justify-between gap-1 border-b border-[#d5e1dc] dark:border-[#213832] shrink-0">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => setRightTab('browser')}
+                        className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors cursor-pointer ${
+                          rightTab === 'browser'
+                            ? 'bg-[#ebf2ef] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] font-medium'
+                            : 'text-[#4e635d] dark:text-[#8aa39c]'
+                        }`}
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        Browser
+                      </button>
+                      <button
+                        onClick={() => setRightTab('ai')}
+                        className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors cursor-pointer ${
+                          rightTab === 'ai'
+                            ? 'bg-[#ebf2ef] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] font-medium'
+                            : 'text-[#4e635d] dark:text-[#8aa39c]'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        AI Assistant
+                      </button>
+                    </div>
+                    {rightTab === 'browser' && (
+                      <button
+                        onClick={() => setBrowserFullscreen(true)}
+                        title="Expand Glyder Browser to full screen"
+                        className="p-1 rounded text-[#4e635d] dark:text-[#8aa39c] hover:bg-[#ebf2ef] dark:hover:bg-[#162622] hover:text-[#0f766e] cursor-pointer"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex-1 min-h-0 overflow-hidden">
@@ -1373,6 +1422,9 @@ export default function App() {
                         htmlContent={previewFiles.html}
                         cssContent={previewFiles.css}
                         jsContent={previewFiles.js}
+                        activePreviewPath={activePreviewPath}
+                        isFullscreen={false}
+                        onToggleFullscreen={() => setBrowserFullscreen(true)}
                         onLog={handleBrowserLog}
                         onJumpToFile={(file) => void handleJumpToLocation(file)}
                       />
@@ -1389,6 +1441,27 @@ export default function App() {
                   </div>
                 </aside>
               </>
+            )}
+
+            {/* Full-Screen Glyder Browser Overlay */}
+            {browserFullscreen && activeProject && (
+              <div className="fixed inset-0 z-50 bg-[#0b1412]">
+                <BrowserPanel
+                  projectId={activeProject.id}
+                  tabs={tabs}
+                  htmlContent={previewFiles.html}
+                  cssContent={previewFiles.css}
+                  jsContent={previewFiles.js}
+                  activePreviewPath={activePreviewPath}
+                  isFullscreen
+                  onToggleFullscreen={() => setBrowserFullscreen(false)}
+                  onLog={handleBrowserLog}
+                  onJumpToFile={(file) => {
+                    setBrowserFullscreen(false);
+                    void handleJumpToLocation(file);
+                  }}
+                />
+              </div>
             )}
           </div>
 

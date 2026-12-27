@@ -2,6 +2,7 @@
 export interface ZipEntry {
   name: string;
   data: string | Uint8Array;
+  executable?: boolean;
 }
 
 const CRC_TABLE = (() => {
@@ -57,7 +58,7 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
     const centralHeader = new Uint8Array(46 + nameBytes.length);
     const cv = new DataView(centralHeader.buffer);
     cv.setUint32(0, 0x02014b50, true); // signature
-    cv.setUint16(4, 20, true); // version made by
+    cv.setUint16(4, entry.executable ? 0x0314 : 20, true); // version made by (UNIX when executable)
     cv.setUint16(6, 20, true); // version needed
     cv.setUint16(8, 0x0800, true); // UTF-8 flag
     cv.setUint16(10, 0, true); // method: STORE
@@ -71,7 +72,7 @@ export function buildZipBlob(entries: ZipEntry[]): Blob {
     cv.setUint16(32, 0, true);
     cv.setUint16(34, 0, true);
     cv.setUint16(36, 0, true);
-    cv.setUint32(38, 0, true);
+    cv.setUint32(38, entry.executable ? (0o100755 << 16) >>> 0 : 0, true);
     cv.setUint32(42, offset, true);
     centralHeader.set(nameBytes, 46);
 
@@ -109,5 +110,5 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
