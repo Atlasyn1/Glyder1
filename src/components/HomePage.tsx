@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Menu,
@@ -29,58 +31,64 @@ interface HomePageProps {
 const SOLUTIONS = [
   {
     num: '01',
-    title: 'Code, preview, and console in one window',
-    problem: 'Constantly switching between an editor, Chrome DevTools, and separate error logs.',
-    outcome: 'Edit HTML, CSS, and JavaScript beside a sandboxed live preview. Click any logged browser error to jump straight to the source file.',
+    title: 'Movable Explorer, Editor & VS Code-style Terminal',
+    problem: 'Rigid panels and juggling separate editors, consoles, and file managers.',
+    outcome: 'Drag dividers to resize anything, move Explorer left or right, move the Terminal bottom or right, and run multi-session tabs with npm, pip, node, React scaffolding, and Git.',
   },
   {
     num: '02',
-    title: 'Universal multi-language execution',
-    problem: 'Hunting down scattered terminals, compiler flags, and missing runtime paths for every project.',
-    outcome: 'Run JavaScript, TypeScript, Python, C, C++, Java, Go, Rust, PHP, Ruby, SQL, JSON, and Bash from one Run button with real host detection.',
+    title: 'Bring Your Own AI Key & Error Auto-Fix',
+    problem: 'Expensive AI subscriptions or locked-in editors that send your code everywhere.',
+    outcome: 'Plug in your own Gemini, Groq, OpenRouter, OpenAI, Anthropic, or custom API key stored strictly in your browser. Run free static error checks and preview inline AI fixes before applying.',
   },
   {
     num: '03',
-    title: 'Built-in API Studio & SQLite Database',
-    problem: 'Installing separate HTTP clients and SQL GUIs just to verify an endpoint or inspect a table.',
-    outcome: 'Send HTTP requests with headers, payloads, and formatted JSON responses, or query local SQLite databases with schema inspection and CSV export.',
+    title: 'Code Time-Machine & Built-in Package Installer',
+    problem: 'Losing working code after risky edits or wrestling with scattered package tools.',
+    outcome: 'Scrub through automatic snapshots with diffs and single-file restores. Search and install npm and PyPI packages directly from one panel.',
   },
   {
     num: '04',
-    title: 'Integrated Git, Tests, Diagrams & AI',
-    problem: 'Fragmented workflows across source control GUIs, test runners, whiteboard tools, and documentation.',
-    outcome: 'Stage commits and view diffs, run unit tests, draw architecture diagrams saved in the repo, and ask a consent-gated AI coding assistant.',
+    title: 'API Studio, SQLite, Live Preview & Diagrams',
+    problem: 'Installing five heavy desktop apps just to inspect a table, test an endpoint, or preview UI.',
+    outcome: 'Test HTTP endpoints, query SQLite tables, edit HTML/CSS/JS beside a live sandboxed preview, sketch architecture diagrams, and commit Git diffs inside one workspace.',
   },
 ];
 
-const OS_META: Record<TargetOs, { label: string; archive: string; launcher: string; requirement: string; note: string }> = {
+const OS_META: Record<
+  TargetOs,
+  { label: string; archive: string; launcher: string; requirement: string; note: string; cmdTitle: string }
+> = {
   windows: {
     label: 'Windows',
-    archive: 'glyder-desktop-windows.tar.gz',
-    launcher: 'Glyder-Launcher.bat',
+    archive: 'glyder-ide-windows.zip',
+    launcher: 'Glyder-IDE.bat',
     requirement: 'Windows 10 or 11 (x64 / ARM64)',
-    note: 'Includes Electron desktop wrapper, launch-windows.bat, and electron-builder config to produce a native .exe installer.',
+    note: 'Includes offline IDE bundle, silent Glyder.vbs launcher, Glyder.bat, and build-windows-exe.bat to compile real Glyder-Setup.exe & Glyder-Portable.exe installers.',
+    cmdTitle: 'PowerShell',
   },
   macos: {
     label: 'macOS',
-    archive: 'glyder-desktop-macos.tar.gz',
-    launcher: 'Glyder-Launcher.command',
+    archive: 'glyder-ide-macos.zip',
+    launcher: 'Glyder-IDE.command',
     requirement: 'macOS 12+ (Apple Silicon & Intel)',
-    note: 'Includes Electron desktop wrapper, launch-macos.command, and electron-builder config to package a native .dmg.',
+    note: 'Includes offline IDE bundle, launch-macos.command, and build-macos-dmg.command to package a native .dmg desktop app.',
+    cmdTitle: 'Terminal',
   },
   linux: {
     label: 'Linux',
-    archive: 'glyder-desktop-linux.tar.gz',
-    launcher: 'glyder.desktop',
+    archive: 'glyder-ide-linux.zip',
+    launcher: 'glyder-ide.desktop',
     requirement: 'Ubuntu, Fedora, Arch, Debian (64-bit)',
-    note: 'Includes Electron desktop wrapper, launch-linux.sh, and electron-builder config for AppImage and .deb packages.',
+    note: 'Includes offline IDE bundle, launch-linux.sh, and build-linux-appimage.sh to create native AppImage and .deb packages.',
+    cmdTitle: 'Bash',
   },
 };
 
 const LANGUAGES = [
-  { id: 'node', name: 'JavaScript', ext: '.js / .mjs', mode: 'Node.js runtime' },
+  { id: 'node', name: 'JavaScript / React', ext: '.js / .jsx', mode: 'Node.js / Sandbox + Vite' },
   { id: 'node', name: 'TypeScript', ext: '.ts / .tsx', mode: 'Node strip-types' },
-  { id: 'python3', name: 'Python', ext: '.py', mode: 'Python 3 + unittest' },
+  { id: 'python3', name: 'Python', ext: '.py', mode: 'Python 3 + pip' },
   { id: 'gcc', name: 'C', ext: '.c', mode: 'GCC native compile' },
   { id: 'g++', name: 'C++', ext: '.cpp', mode: 'G++ C++17 compile' },
   { id: 'java', name: 'Java', ext: '.java', mode: 'JDK / Maven' },
@@ -88,7 +96,7 @@ const LANGUAGES = [
   { id: 'rustc', name: 'Rust', ext: '.rs', mode: 'rustc native binary' },
   { id: 'php', name: 'PHP', ext: '.php', mode: 'PHP CLI' },
   { id: 'ruby', name: 'Ruby', ext: '.rb', mode: 'Ruby interpreter' },
-  { id: 'sql', name: 'SQL', ext: '.sql', mode: 'Built-in SQLite' },
+  { id: 'sql', name: 'SQL', ext: '.sql', mode: 'Built-in SQLite / Local SQL' },
   { id: 'html', name: 'HTML / CSS', ext: '.html / .css', mode: 'Live Browser Preview' },
 ];
 
@@ -100,12 +108,31 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
     return 'windows';
   });
   const [downloadedMsg, setDownloadedMsg] = useState('');
+  const [downloadErr, setDownloadErr] = useState('');
+  const [busy, setBusy] = useState<'' | 'desktop' | 'launcher'>('');
+  const [copiedCmd, setCopiedCmd] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [archImgFailed, setArchImgFailed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const base = import.meta.env.BASE_URL || '/';
+  const origin = useMemo(() => (typeof window !== 'undefined' ? window.location.origin : ''), []);
+  const ideUrl = `${origin}${base}?mode=ide`;
+  const directDesktopUrl = `${origin}/api/download/desktop?os=${selectedOs}`;
+
   const osInfo = OS_META[selectedOs];
   const installedCount = runtimes.filter((r) => r.installed).length;
+
+  const quickCommand = useMemo(() => {
+    if (selectedOs === 'windows') {
+      const safeUrl = ideUrl.replace(/'/g, "''");
+      return `$u='${safeUrl}'; $p="$env:USERPROFILE\\Desktop\\Glyder-IDE.bat"; "@echo off\`r\`nwhere msedge >nul 2>nul && (start \`"\`" msedge --app=\`"$u\`" & exit /b 0)\`r\`nwhere chrome >nul 2>nul && (start \`"\`" chrome --app=\`"$u\`" & exit /b 0)\`r\`nstart \`"\`" \`"$u\`"" | Set-Content -Encoding ASCII $p; Start-Process $p`;
+    }
+    if (selectedOs === 'macos') {
+      return `cat <<'EOF' > ~/Desktop/Glyder-IDE.command\n#!/usr/bin/env bash\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\nEOF\nchmod +x ~/Desktop/Glyder-IDE.command && ~/Desktop/Glyder-IDE.command`;
+    }
+    return `cat <<'EOF' > ~/Desktop/glyder-ide.desktop\n[Desktop Entry]\nName=Glyder IDE\nExec=xdg-open "${ideUrl}"\nType=Application\nCategories=Development;IDE;\nTerminal=false\nEOF\nchmod +x ~/Desktop/glyder-ide.desktop && xdg-open "${ideUrl}"`;
+  }, [ideUrl, selectedOs]);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -114,35 +141,56 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
   };
 
   const triggerDownload = async (kind: 'desktop' | 'launcher') => {
-    const mode = await detectBackendMode();
-    if (mode === 'static') {
-      const name =
-        kind === 'desktop'
-          ? triggerStaticDesktopBundleDownload(selectedOs)
-          : triggerStaticLauncherDownload(selectedOs);
-      setDownloadedMsg(`Downloaded ${name}`);
-      window.setTimeout(() => setDownloadedMsg(''), 4000);
-      return;
-    }
+    setDownloadErr('');
+    setDownloadedMsg('');
+    setBusy(kind);
+    try {
+      const mode = await detectBackendMode();
+      if (mode === 'static') {
+        const name =
+          kind === 'desktop'
+            ? triggerStaticDesktopBundleDownload(selectedOs)
+            : triggerStaticLauncherDownload(selectedOs);
+        setDownloadedMsg(`Downloaded ${name} — opens straight into Glyder IDE (no homepage).`);
+        return;
+      }
 
-    const url = `/api/download/${kind}?os=${selectedOs}`;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = kind === 'desktop' ? `glyder-ide-${selectedOs}.zip` : osInfo.launcher;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setDownloadedMsg(
-      kind === 'desktop'
-        ? `Downloading glyder-ide-${selectedOs}.zip`
-        : `Downloading ${osInfo.launcher}`,
-    );
-    window.setTimeout(() => setDownloadedMsg(''), 4000);
+      const url = `/api/download/${kind}?os=${selectedOs}`;
+      const filename = kind === 'desktop' ? osInfo.archive : osInfo.launcher;
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`Server returned HTTP ${resp.status}.`);
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+      setDownloadedMsg(`Downloaded ${filename} (${Math.round(blob.size / 1024)} KB) — extract and run the launcher inside.`);
+    } catch (err) {
+      setDownloadErr(
+        `${err instanceof Error ? err.message : 'Download blocked.'} Use "Direct download link" or the ${osInfo.cmdTitle} command below.`,
+      );
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const copyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(quickCommand);
+      setCopiedCmd(true);
+      window.setTimeout(() => setCopiedCmd(false), 2000);
+    } catch {
+      setDownloadErr('Clipboard blocked — select the command text manually and copy it.');
+    }
   };
 
   return (
     <div className="h-screen w-screen overflow-y-auto scroll-smooth bg-[#f7faf8] dark:bg-[#0b1412] text-[#0f1f1b] dark:text-[#e6f2ef]">
-      {/* Strict 3-zone Top Bar Contract with Mobile Drawer */}
+      {/* Sticky Top Navigation */}
       <header className="sticky top-0 z-30 h-16 border-b border-[#d5e1dc] dark:border-[#213832] bg-white/95 dark:bg-[#0b1412]/95 backdrop-blur">
         <div className="max-w-[1200px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 md:gap-8">
           <button
@@ -151,7 +199,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
           >
             <span className="w-9 h-9 shrink-0 flex items-center justify-center">
               <img
-                src={`${import.meta.env.BASE_URL}assets/glyder-logo.png`}
+                src={`${base}assets/glyder-logo.png`}
                 alt="Glyder logo"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain"
@@ -178,9 +226,17 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => onLaunchIde('explorer')}
-              className="px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Open Live IDE
+              Try IDE
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => scrollToSection('download')}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Download App
             </button>
             <button
               onClick={() => setMobileMenuOpen((v) => !v)}
@@ -192,7 +248,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
           </div>
         </div>
 
-        {/* Mobile slide-down navigation drawer */}
+        {/* Mobile slide-down drawer */}
         {mobileMenuOpen && (
           <nav className="md:hidden border-t border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] px-4 py-3 flex flex-col gap-1 shadow-lg">
             {[
@@ -200,6 +256,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
               { id: 'languages', label: 'Languages' },
               { id: 'workflow', label: 'Workflow' },
               { id: 'download', label: 'Download' },
+              { id: 'try-ide', label: 'Try IDE' },
             ].map((item) => (
               <button
                 key={item.id}
@@ -219,7 +276,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch">
             <div className="lg:col-span-6 flex flex-col justify-center">
               <p className="text-xs font-medium text-[#0f766e] dark:text-[#2dd4bf] mb-4">
-                A Chord product · Independent developer workspace
+                A CHORD product · Independent developer workspace
               </p>
               <h1
                 className="font-bold tracking-tight text-[#0f1f1b] dark:text-white leading-[1.08] mb-5"
@@ -228,7 +285,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 Your entire development world. One workspace.
               </h1>
               <p className="text-base leading-relaxed text-[#4e635d] dark:text-[#94a3b8] max-w-xl mb-8">
-                Stop jumping between a code editor, browser console, terminal, HTTP client, SQL viewer, and Git app. Glyder combines editing, multi-language execution, live preview, debugging, APIs, databases, and diagrams in one downloadable environment.
+                Stop jumping between a code editor, browser console, terminal, HTTP client, SQL viewer, and Git app. Download Glyder to open straight into the standalone IDE — no homepage, no browser tabs, no clutter.
               </p>
               <div className="flex flex-wrap items-center gap-4">
                 <button
@@ -239,15 +296,15 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                   Download for {osInfo.label}
                 </button>
                 <button
-                  onClick={() => onLaunchIde('explorer')}
+                  onClick={() => scrollToSection('features')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Launch Web IDE
+                  Explore Features
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
               <p className="mt-5 text-xs text-[#4e635d] dark:text-[#8aa39c] tabular-nums">
-                Windows, macOS, and Linux · {installedCount > 0 ? `${installedCount} runtimes detected live on this host` : 'Cross-platform toolchain support'}
+                Windows, macOS, and Linux · Installed app launches straight into the IDE only · {installedCount > 0 ? `${installedCount} runtimes detected` : 'Free & local-first'}
               </p>
             </div>
 
@@ -255,7 +312,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
               {!heroImgFailed ? (
                 <div className="w-full rounded-xl overflow-hidden border border-[#d5e1dc] dark:border-[#213832] bg-[#eef4f1] dark:bg-[#101c19]">
                   <img
-                    src="/src/assets/images/glyder_hero_desk_1798268318752.jpg"
+                    src={`${base}src/assets/images/glyder_hero_desk_1798268318752.jpg`}
                     alt="Bright sunlit Glyder developer desk with widescreen monitor, cream and pine mechanical keyboard, and notebook"
                     referrerPolicy="no-referrer"
                     onError={() => setHeroImgFailed(true)}
@@ -265,30 +322,30 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
               ) : (
                 <div className="w-full min-h-[280px] rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-gradient-to-br from-[#eef4f1] to-[#dcebe4] dark:from-[#101c19] dark:to-[#123029] flex flex-col items-center justify-center p-8 text-center">
                   <Terminal className="w-10 h-10 text-[#0f766e] dark:text-[#2dd4bf] mb-3" />
-                  <p className="text-sm font-semibold text-[#0f1f1b] dark:text-white">Glyder Desktop Workspace</p>
+                  <p className="text-sm font-semibold text-[#0f1f1b] dark:text-white">Glyder Desktop IDE</p>
                   <p className="text-xs text-[#4e635d] dark:text-[#94a3b8] mt-1">Editor · Terminal · Browser · API · SQLite</p>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Full-width workspace summary strip */}
+          {/* Summary strip */}
           <div className="mt-14 pt-8 border-t border-[#d5e1dc] dark:border-[#213832] grid grid-cols-2 md:grid-cols-4 gap-8">
             <div>
-              <p className="font-mono text-2xl font-semibold text-[#0f1f1b] dark:text-white tabular-nums">14</p>
+              <p className="font-mono text-2xl font-semibold text-[#0f1f1b] dark:text-white tabular-nums">15</p>
               <p className="text-xs text-[#4e635d] dark:text-[#8aa39c] mt-1">Integrated developer studios</p>
             </div>
             <div>
               <p className="font-mono text-2xl font-semibold text-[#0f1f1b] dark:text-white tabular-nums">12+</p>
-              <p className="text-xs text-[#4e635d] dark:text-[#8aa39c] mt-1">Runnable languages &amp; compilers</p>
+              <p className="text-xs text-[#4e635d] dark:text-[#8aa39c] mt-1">Runnable languages &amp; React</p>
             </div>
             <div>
-              <p className="font-mono text-2xl font-semibold text-[#0f1f1b] dark:text-white tabular-nums">3</p>
-              <p className="text-xs text-[#4e635d] dark:text-[#8aa39c] mt-1">Desktop OS packages (Win, Mac, Linux)</p>
+              <p className="font-mono text-2xl font-semibold text-[#0f1f1b] dark:text-white tabular-nums">3 OS</p>
+              <p className="text-xs text-[#4e635d] dark:text-[#8aa39c] mt-1">Windows, macOS &amp; Linux bundles</p>
             </div>
             <div>
-              <p className="font-mono text-2xl font-semibold text-[#0f1f1b] dark:text-white tabular-nums">SQLite</p>
-              <p className="text-xs text-[#4e635d] dark:text-[#8aa39c] mt-1">Built-in local relational database</p>
+              <p className="font-mono text-2xl font-semibold text-[#0f1f1b] dark:text-white tabular-nums">Free</p>
+              <p className="text-xs text-[#4e635d] dark:text-[#8aa39c] mt-1">Bring your own AI key or offline</p>
             </div>
           </div>
         </section>
@@ -301,7 +358,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 Built to remove daily developer friction
               </h2>
               <p className="text-sm text-[#4e635d] dark:text-[#94a3b8] leading-relaxed">
-                Every module inside Glyder solves a real interruption in the edit-run-debug loop without adding clutter or fake telemetry.
+                Every studio inside Glyder solves a real interruption in the edit-run-debug loop — completely movable, local-first, and distraction-free.
               </p>
             </div>
 
@@ -331,7 +388,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 {!archImgFailed ? (
                   <div className="rounded-xl overflow-hidden border border-[#d5e1dc] dark:border-[#213832] bg-[#eef4f1] dark:bg-[#0b1412]">
                     <img
-                      src="/src/assets/images/glyder_studio_craft_1798268319065.jpg"
+                      src={`${base}src/assets/images/glyder_studio_craft_1798268319065.jpg`}
                       alt="Minimalist pine, cream, and brass developer desk tools on pale sage stone"
                       referrerPolicy="no-referrer"
                       onError={() => setArchImgFailed(true)}
@@ -339,27 +396,13 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                     />
                   </div>
                 ) : null}
-                <div className="mt-6 flex flex-wrap gap-3 text-xs">
-                  <button
-                    onClick={() => onLaunchIde('database')}
-                    className="inline-flex items-center gap-1.5 text-[#0f766e] dark:text-[#2dd4bf] font-medium hover:underline cursor-pointer"
-                  >
-                    Try Database Studio <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-[#4e635d]">·</span>
-                  <button
-                    onClick={() => onLaunchIde('api')}
-                    className="inline-flex items-center gap-1.5 text-[#0f766e] dark:text-[#2dd4bf] font-medium hover:underline cursor-pointer"
-                  >
-                    Try API Studio <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-[#4e635d]">·</span>
-                  <button
-                    onClick={() => onLaunchIde('runtimes')}
-                    className="inline-flex items-center gap-1.5 text-[#0f766e] dark:text-[#2dd4bf] font-medium hover:underline cursor-pointer"
-                  >
-                    Inspect Host Runtimes <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
+                <div className="mt-6 space-y-2 text-xs text-[#4e635d] dark:text-[#8aa39c]">
+                  <p className="font-medium text-[#0f1f1b] dark:text-white">
+                    Installed app opens straight to code
+                  </p>
+                  <p className="leading-relaxed">
+                    This homepage is only for web visitors learning about Glyder and downloading the app. When you open the installed Windows, macOS, Linux, or PWA app, it launches directly into the IDE.
+                  </p>
                 </div>
               </div>
             </div>
@@ -368,21 +411,13 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
 
         {/* Languages Matrix */}
         <section id="languages" className="max-w-[1200px] mx-auto px-6 py-20">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
-            <div>
-              <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white mb-2">
-                Multi-language editor &amp; runner
-              </h2>
-              <p className="text-sm text-[#4e635d] dark:text-[#94a3b8]">
-                Real compiler and interpreter checks pulled directly from the host environment—no simulated output.
-              </p>
-            </div>
-            <button
-              onClick={() => onLaunchIde('runtimes')}
-              className="text-xs font-medium text-[#0f766e] dark:text-[#2dd4bf] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Open Runtime Manager →
-            </button>
+          <div className="mb-10">
+            <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white mb-2">
+              Multi-language editor &amp; runner
+            </h2>
+            <p className="text-sm text-[#4e635d] dark:text-[#94a3b8]">
+              Syntax highlighting, free static error checks, Find/Replace, Code Outline, and React project scaffolding built right in.
+            </p>
           </div>
 
           <div className="rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] overflow-x-auto">
@@ -392,12 +427,12 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                   <th className="py-3 px-5 font-medium">Language</th>
                   <th className="py-3 px-5 font-medium">Extensions</th>
                   <th className="py-3 px-5 font-medium">Execution Engine</th>
-                  <th className="py-3 px-5 font-medium">Live Host Status</th>
+                  <th className="py-3 px-5 font-medium">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#d5e1dc] dark:divide-[#213832]">
                 {LANGUAGES.map((lang) => {
-                  const builtin = lang.id === 'sql' || lang.id === 'html';
+                  const builtin = lang.id === 'sql' || lang.id === 'html' || lang.id === 'node';
                   const rt = runtimes.find((r) => r.id === lang.id);
                   const ready = builtin || Boolean(rt?.installed);
                   return (
@@ -409,11 +444,11 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                         {ready ? (
                           <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            {builtin ? 'Built-in ready' : rt?.version || 'Installed'}
+                            {rt?.version || 'Built-in ready'}
                           </span>
                         ) : (
                           <span className="text-[#4e635d] dark:text-[#8aa39c]">
-                            Editor ready · install hint provided on Run
+                            Editor ready · runs on desktop host
                           </span>
                         )}
                       </td>
@@ -431,43 +466,43 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             <div>
               <p className="font-mono text-xs text-[#0f766e] dark:text-[#2dd4bf] mb-2">Step 1</p>
               <h3 className="text-base font-semibold text-[#0f1f1b] dark:text-white mb-2">
-                Open or scaffold a project
+                Download for your OS
               </h3>
               <p className="text-sm text-[#4e635d] dark:text-[#94a3b8] leading-relaxed">
-                Start from Web, Node.js, Python, Java, or C++ templates. Glyder initializes files, project metadata, and Git right away.
+                Grab the Windows, macOS, or Linux desktop bundle below. Once installed, Glyder skips this homepage and opens straight into the IDE.
               </p>
             </div>
             <div>
               <p className="font-mono text-xs text-[#0f766e] dark:text-[#2dd4bf] mb-2">Step 2</p>
               <h3 className="text-base font-semibold text-[#0f1f1b] dark:text-white mb-2">
-                Edit, format, run, and inspect
+                Arrange panels your way
               </h3>
               <p className="text-sm text-[#4e635d] dark:text-[#94a3b8] leading-relaxed">
-                Write with multi-tab CodeMirror 6 highlighting and formatting, click Run for real execution, and inspect output alongside browser logs.
+                Drag dividers to resize Explorer, Terminal, and Preview. Move Explorer left or right, dock the Terminal bottom or right, and open multiple shell tabs.
               </p>
             </div>
             <div>
               <p className="font-mono text-xs text-[#0f766e] dark:text-[#2dd4bf] mb-2">Step 3</p>
               <h3 className="text-base font-semibold text-[#0f1f1b] dark:text-white mb-2">
-                Test, diagram, and commit
+                Build, fix, snapshot, and ship
               </h3>
               <p className="text-sm text-[#4e635d] dark:text-[#94a3b8] leading-relaxed">
-                Verify endpoints in API Studio, query SQLite tables, sketch system architecture, run unit tests, and commit diffs without switching apps.
+                Use free static checks, optional BYOK AI auto-fixes, Code Time-Machine restores, API Studio, SQLite, and Git — all saved locally.
               </p>
             </div>
           </div>
         </section>
 
         {/* Download Section */}
-        <section id="download" className="max-w-[1200px] mx-auto px-6 py-24">
-          <div className="rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] p-8 md:p-12">
+        <section id="download" className="max-w-[1200px] mx-auto px-6 py-20">
+          <div className="rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] p-8 md:p-12 space-y-8">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-[#d5e1dc] dark:border-[#213832]">
               <div className="max-w-xl">
                 <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white mb-2">
-                  Download Glyder Desktop
+                  Download Glyder IDE Desktop
                 </h2>
                 <p className="text-sm text-[#4e635d] dark:text-[#94a3b8] leading-relaxed">
-                  Grab the standalone Electron desktop package or a lightweight quick-launcher for your operating system, or run the full IDE immediately in your browser.
+                  Installed desktop apps launch directly into the Glyder IDE — no website, no browser tabs.
                 </p>
               </div>
 
@@ -475,7 +510,11 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 {(['windows', 'macos', 'linux'] as const).map((os) => (
                   <button
                     key={os}
-                    onClick={() => setSelectedOs(os)}
+                    onClick={() => {
+                      setSelectedOs(os);
+                      setDownloadedMsg('');
+                      setDownloadErr('');
+                    }}
                     className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                       selectedOs === os
                         ? 'bg-white dark:bg-[#0b1412] text-[#0f1f1b] dark:text-white shadow-sm'
@@ -488,18 +527,18 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
               </div>
             </div>
 
-            <div className="pt-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
               <div className="md:col-span-7 space-y-3">
                 <h3 className="text-lg font-semibold text-[#0f1f1b] dark:text-white flex items-center gap-2.5">
                   <span className="w-8 h-8 shrink-0 flex items-center justify-center">
                     <img
-                      src={`${import.meta.env.BASE_URL}assets/glyder-logo.png`}
+                      src={`${base}assets/glyder-logo.png`}
                       alt="Glyder icon"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-contain"
                     />
                   </span>
-                  <span>Glyder Desktop for {osInfo.label}</span>
+                  <span>Glyder IDE for {osInfo.label}</span>
                 </h3>
                 <p className="text-xs font-mono text-[#4e635d] dark:text-[#8aa39c]">
                   {osInfo.requirement} · {osInfo.archive}
@@ -509,38 +548,95 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 </p>
                 {downloadedMsg && (
                   <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                    {downloadedMsg} — extract and run the launcher inside to start Glyder Desktop.
+                    {downloadedMsg}
+                  </p>
+                )}
+                {downloadErr && (
+                  <p className="text-xs text-red-600 dark:text-red-400 font-medium">
+                    {downloadErr}
                   </p>
                 )}
               </div>
 
               <div className="md:col-span-5 flex flex-col gap-3">
                 <button
+                  disabled={busy !== ''}
                   onClick={() => void triggerDownload('desktop')}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] disabled:opacity-60 text-white transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  Download Desktop Bundle
+                  {busy === 'desktop' ? 'Preparing bundle...' : `Download ${osInfo.label} Bundle (.zip)`}
                 </button>
                 <button
+                  disabled={busy !== ''}
                   onClick={() => void triggerDownload('launcher')}
-                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  Download Quick App Launcher ({osInfo.launcher})
+                  Quick Launcher ({osInfo.launcher})
+                </button>
+                <a
+                  href={directDesktopUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 text-xs text-[#0f766e] dark:text-[#2dd4bf] hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Direct download link
+                </a>
+              </div>
+            </div>
+
+            <div className="pt-6 border-t border-[#d5e1dc] dark:border-[#213832] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#0f1f1b] dark:text-white flex items-center gap-1.5">
+                  <Terminal className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#2dd4bf]" />
+                  Instant {osInfo.label} Desktop Shortcut ({osInfo.cmdTitle})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void copyCommand()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded bg-[#0f766e] hover:bg-[#0d625b] text-white cursor-pointer"
+                >
+                  {copiedCmd ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  {copiedCmd ? 'Copied!' : 'Copy Command'}
                 </button>
               </div>
+              <pre className="p-2.5 rounded-md bg-[#f4f8f6] dark:bg-[#0b1412] border border-[#d5e1dc] dark:border-[#213832] text-[10px] font-mono text-[#374151] dark:text-[#c8ddd7] overflow-x-auto whitespace-pre-wrap break-all">
+                {quickCommand}
+              </pre>
+            </div>
+          </div>
+        </section>
+
+        {/* Try IDE at the very end */}
+        <section id="try-ide" className="border-t border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19]">
+          <div className="max-w-[1200px] mx-auto px-6 py-20 text-center space-y-5">
+            <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white">
+              Try Glyder IDE right in your browser
+            </h2>
+            <p className="text-sm text-[#4e635d] dark:text-[#94a3b8] max-w-xl mx-auto leading-relaxed">
+              Want to test the editor, movable Explorer, multi-session terminal, live preview, SQLite, API Studio, and Time-Machine before downloading? Launch the live IDE instantly below.
+            </p>
+            <div className="flex items-center justify-center pt-2">
+              <button
+                onClick={() => onLaunchIde('explorer')}
+                className="inline-flex items-center gap-2 px-7 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors cursor-pointer"
+              >
+                Try IDE
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </section>
       </main>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19]">
+      <footer className="border-t border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#0b1412]">
         <div className="max-w-[1200px] mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#4e635d] dark:text-[#8aa39c]">
           <div className="flex items-center gap-2.5">
             <span className="w-6 h-6 shrink-0 flex items-center justify-center">
               <img
-                src={`${import.meta.env.BASE_URL}assets/glyder-logo.png`}
+                src={`${base}assets/glyder-logo.png`}
                 alt="Glyder logo"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain"
@@ -551,14 +647,14 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             <span>A CHORD product</span>
           </div>
           <div className="flex items-center gap-5">
-            <button onClick={() => onLaunchIde('explorer')} className="hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
-              Open IDE
-            </button>
-            <button onClick={() => onLaunchIde('projects')} className="hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
-              Projects
+            <button onClick={() => scrollToSection('features')} className="hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
+              Features
             </button>
             <button onClick={() => scrollToSection('download')} className="hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
               Download
+            </button>
+            <button onClick={() => onLaunchIde('explorer')} className="hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
+              Try IDE
             </button>
             <button
               onClick={onToggleTheme}

@@ -12,6 +12,7 @@ import {
   GitBranch,
   Globe,
   History,
+  Home,
   Moon,
   Network,
   PanelBottom,
@@ -151,14 +152,17 @@ export default function App() {
   const [activeTabPath, setActiveTabPath] = useState<string | null>(null);
   const [splitTabPath, setSplitTabPath] = useState<string | null>(null);
 
-  // IDE-only by default — marketing page only opens if explicitly requested via ?view=home
-  const [viewMode, setViewMode] = useState<'home' | 'ide'>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('view') === 'home') return 'home';
-    }
-    return 'ide';
-  });
+  // Website opens on HomePage; installed desktop/PWA apps bypass the homepage and open IDE-only.
+  const isInstalledApp = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'ide' || params.get('app') === '1') return true;
+    if (window.matchMedia?.('(display-mode: standalone)').matches) return true;
+    if ((window.navigator as { standalone?: boolean }).standalone === true) return true;
+    return /electron|glyder-desktop/i.test(window.navigator.userAgent);
+  }, []);
+
+  const [viewMode, setViewMode] = useState<'home' | 'ide'>(() => (isInstalledApp ? 'ide' : 'home'));
 
   const [activity, setActivity] = useState<ActivityId>('explorer');
   const [showRightPanel, setShowRightPanel] = useState(true);
@@ -997,6 +1001,16 @@ export default function App() {
             </span>
             <span className="text-sm font-bold tracking-tight whitespace-nowrap">Glyder</span>
           </div>
+
+          {!isInstalledApp && (
+            <button
+              onClick={() => setViewMode('home')}
+              title="Back to Glyder website homepage"
+              className="p-1 rounded text-[#4e635d] dark:text-[#8aa39c] hover:bg-[#ebf2ef] dark:hover:bg-[#162622] cursor-pointer shrink-0"
+            >
+              <Home className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <span className="text-[#d5e1dc] dark:text-[#213832] shrink-0">/</span>
 
