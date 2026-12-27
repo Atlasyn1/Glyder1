@@ -3,11 +3,14 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   ExternalLink,
   Menu,
   Moon,
+  Pause,
+  Play,
   Sun,
   Terminal,
   X,
@@ -18,6 +21,8 @@ import {
   triggerStaticLauncherDownload,
 } from '../lib/localEngine';
 import { FlyingGlyderOverlay } from './FlyingGlyderOverlay';
+import { GlyderTree } from './GlyderTree';
+import { IdeShowcase } from './IdeShowcase';
 import { Reveal } from './Reveal';
 import type { RuntimeInfo } from '../types';
 
@@ -51,9 +56,24 @@ const SOLUTIONS = [
   },
   {
     num: '04',
-    title: 'API Studio, SQLite, Live Preview & Diagrams',
-    problem: 'Installing five heavy desktop apps just to inspect a table, test an endpoint, or preview UI.',
-    outcome: 'Test HTTP endpoints, query SQLite tables, edit HTML/CSS/JS beside a live sandboxed preview, sketch architecture diagrams, and commit Git diffs inside one workspace.',
+    title: 'Full-Screen Glyder Browser, API Tester & SQLite',
+    problem: 'Installing five heavy desktop apps just to preview UI, inspect network calls, or test an endpoint.',
+    outcome: 'Click Run on HTML/CSS/SVG files to launch Glyder’s own full-screen browser instantly with multi-tabs, mobile/tablet viewports, live Console & Network capture, and a built-in API Tester alongside SQLite and Git.',
+  },
+];
+
+const FAQS = [
+  {
+    q: 'Is Glyder free and does it work offline?',
+    a: 'Yes. Glyder is completely free, local-first, and works offline directly in your browser or desktop bundle. Projects, files, snapshots, and terminal history stay on your device.',
+  },
+  {
+    q: 'What is the difference between the website and the installed app?',
+    a: 'This homepage is only for web visitors learning about Glyder and downloading it. When you open the installed Windows, macOS, Linux, or PWA app, it skips the homepage completely and launches straight into the IDE.',
+  },
+  {
+    q: 'How does BYOK AI work — is my API key stored on your servers?',
+    a: 'No. Bring Your Own Key lets you connect Gemini, Groq, OpenRouter, OpenAI, Anthropic, or a custom endpoint strictly inside your own browser storage. Free static error checks also work without any API key.',
   },
 ];
 
@@ -99,7 +119,7 @@ const LANGUAGES = [
   { id: 'php', name: 'PHP', ext: '.php', mode: 'PHP CLI' },
   { id: 'ruby', name: 'Ruby', ext: '.rb', mode: 'Ruby interpreter' },
   { id: 'sql', name: 'SQL', ext: '.sql', mode: 'Built-in SQLite / Local SQL' },
-  { id: 'html', name: 'HTML / CSS', ext: '.html / .css', mode: 'Live Browser Preview' },
+  { id: 'html', name: 'HTML / CSS / SVG', ext: '.html / .css / .svg', mode: 'Instant Full-Screen Glyder Browser' },
 ];
 
 export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePageProps) {
@@ -117,7 +137,30 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
   const [archImgFailed, setArchImgFailed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [heroParallax, setHeroParallax] = useState(0);
+  const [perchState, setPerchState] = useState<'start' | 'flying' | 'end'>('start');
+  const [flightEnabled, setFlightEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('glyder.flightEnabled') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const startPerchRef = useRef<HTMLDivElement | null>(null);
+  const endPerchRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleFlight = () => {
+    setFlightEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('glyder.flightEnabled', String(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -207,8 +250,15 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
       ref={scrollRef}
       className="relative h-screen w-screen overflow-y-auto overflow-x-hidden scroll-smooth bg-[#f7faf8] dark:bg-[#0b1412] text-[#0f1f1b] dark:text-[#e6f2ef]"
     >
-      {/* Scroll-linked Flying Glyder Logo + Wind Ribbon Trail + Top Progress Bar */}
-      <FlyingGlyderOverlay scrollRef={scrollRef} logoSrc={`${base}assets/glyder-logo.png`} />
+      {/* Scroll-linked Flying Glyder Logo (Top-Right Tree -> Bottom-Left Tree) */}
+      <FlyingGlyderOverlay
+        scrollRef={scrollRef}
+        startPerchRef={startPerchRef}
+        endPerchRef={endPerchRef}
+        logoSrc={`${base}assets/glyder-logo.png`}
+        enabled={flightEnabled}
+        onPerchChange={setPerchState}
+      />
 
       {/* Sticky Top Navigation */}
       <header className="sticky top-0 z-30 h-16 border-b border-[#d5e1dc] dark:border-[#213832] bg-white/95 dark:bg-[#0b1412]/95 backdrop-blur">
@@ -228,22 +278,43 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             <span>Glyder</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4e635d] dark:text-[#94a3b8]">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#4e635d] dark:text-[#94a3b8]">
+            <button onClick={() => scrollToSection('showcase')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
+              Preview
+            </button>
             <button onClick={() => scrollToSection('features')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               Features
             </button>
             <button onClick={() => scrollToSection('languages')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               Languages
             </button>
-            <button onClick={() => scrollToSection('workflow')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
-              Workflow
-            </button>
             <button onClick={() => scrollToSection('download')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               Download
+            </button>
+            <button onClick={() => scrollToSection('faq')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
+              FAQ
             </button>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleFlight}
+              title={flightEnabled ? 'Pause flying Glyder animation' : 'Resume flying Glyder animation'}
+              aria-label={flightEnabled ? 'Pause flying animation' : 'Resume flying animation'}
+              className="hidden sm:inline-flex p-2 rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] text-[#4e635d] dark:text-[#94a3b8] hover:border-[#14b8a6] hover:text-[#0f766e] dark:hover:text-[#2dd4bf] transition-colors cursor-pointer"
+            >
+              {flightEnabled ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label="Toggle color theme"
+              className="inline-flex p-2 rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] text-[#4e635d] dark:text-[#94a3b8] hover:border-[#14b8a6] hover:text-[#0f766e] dark:hover:text-[#2dd4bf] transition-colors cursor-pointer"
+            >
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            </button>
             <button
               onClick={() => onLaunchIde('explorer')}
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0 cursor-pointer"
@@ -272,10 +343,11 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
         {mobileMenuOpen && (
           <nav className="md:hidden border-t border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] px-4 py-3 flex flex-col gap-1 shadow-lg">
             {[
+              { id: 'showcase', label: 'Preview' },
               { id: 'features', label: 'Features' },
               { id: 'languages', label: 'Languages' },
-              { id: 'workflow', label: 'Workflow' },
               { id: 'download', label: 'Download' },
+              { id: 'faq', label: 'FAQ' },
               { id: 'try-ide', label: 'Try IDE' },
             ].map((item) => (
               <button
@@ -303,7 +375,15 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             className="glyder-float-reverse pointer-events-none absolute top-16 -right-28 w-[26rem] h-[26rem] rounded-full bg-[#5eead4]/16 dark:bg-[#0f766e]/20 blur-3xl"
           />
 
-          <div className="relative max-w-[1200px] mx-auto px-6 pt-16 pb-20 lg:pt-20 lg:pb-24">
+          {/* Starting Launch Tree framed cleanly on the top-right side */}
+          <GlyderTree
+            side="right"
+            perchRef={startPerchRef}
+            isPerched={perchState === 'start'}
+            className="absolute top-2 right-0 sm:right-1 lg:right-3 w-28 h-36 sm:w-44 sm:h-56 lg:w-60 lg:h-76 z-0 lg:z-10 opacity-90 lg:opacity-95"
+          />
+
+          <div className="relative z-10 max-w-[1200px] mx-auto px-6 pt-16 pb-16 lg:pt-20 lg:pb-20 lg:pr-44 xl:pr-6">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch">
               <div className="lg:col-span-6 flex flex-col justify-center">
                 <p className="glyder-hero-enter text-xs font-medium text-[#0f766e] dark:text-[#2dd4bf] mb-4">
@@ -316,7 +396,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                   Your entire development world. One workspace.
                 </h1>
                 <p className="glyder-hero-enter-delay-2 text-base leading-relaxed text-[#4e635d] dark:text-[#94a3b8] max-w-xl mb-8">
-                  Stop jumping between a code editor, browser console, terminal, HTTP client, SQL viewer, and Git app. Download Glyder to open straight into the standalone IDE — no homepage, no browser tabs, no clutter.
+                  Stop juggling a code editor, browser console, terminal, HTTP client, SQL viewer, and Git app. Build with Glyder’s movable panels and full-screen built-in browser — and open straight into the standalone IDE when installed.
                 </p>
                 <div className="glyder-hero-enter-delay-3 flex flex-wrap items-center gap-4">
                   <button
@@ -327,10 +407,10 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                     Download for {osInfo.label}
                   </button>
                   <button
-                    onClick={() => scrollToSection('features')}
+                    onClick={() => scrollToSection('showcase')}
                     className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] hover:-translate-y-0.5 transition-all whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Explore Features
+                    See Live Preview
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -357,7 +437,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                   <div className="w-full min-h-[280px] rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-gradient-to-br from-[#eef4f1] to-[#dcebe4] dark:from-[#101c19] dark:to-[#123029] flex flex-col items-center justify-center p-8 text-center">
                     <Terminal className="w-10 h-10 text-[#0f766e] dark:text-[#2dd4bf] mb-3" />
                     <p className="text-sm font-semibold text-[#0f1f1b] dark:text-white">Glyder Desktop IDE</p>
-                    <p className="text-xs text-[#4e635d] dark:text-[#94a3b8] mt-1">Editor · Terminal · Browser · API · SQLite</p>
+                    <p className="text-xs text-[#4e635d] dark:text-[#94a3b8] mt-1">Editor · Terminal · Glyder Browser · API · SQLite</p>
                   </div>
                 )}
               </div>
@@ -366,7 +446,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             {/* Summary strip */}
             <div className="mt-14 pt-8 border-t border-[#d5e1dc] dark:border-[#213832] grid grid-cols-2 md:grid-cols-4 gap-8">
               {[
-                { val: '15', label: 'Integrated developer studios' },
+                { val: 'Full', label: 'Built-in browser & API tester' },
                 { val: '12+', label: 'Runnable languages & React' },
                 { val: '3 OS', label: 'Windows, macOS & Linux bundles' },
                 { val: 'Free', label: 'Bring your own AI key or offline' },
@@ -379,6 +459,35 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 </Reveal>
               ))}
             </div>
+
+            {/* Subtle Scroll-to-Glide Cue */}
+            <div className="mt-10 flex justify-center">
+              <button
+                type="button"
+                onClick={() => scrollToSection('showcase')}
+                className="inline-flex flex-col items-center gap-1 text-xs font-medium text-[#0f766e] dark:text-[#2dd4bf] hover:opacity-80 transition-opacity cursor-pointer"
+              >
+                <span>{flightEnabled ? 'Scroll to watch Glyder glide' : 'Scroll to explore'}</span>
+                <ChevronDown className="w-4 h-4 animate-bounce" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Interactive Mini IDE Showcase */}
+        <section id="showcase" className="border-t border-[#d5e1dc] dark:border-[#213832] bg-[#f1f6f4] dark:bg-[#0d1714]">
+          <div className="max-w-[1100px] mx-auto px-6 py-20">
+            <Reveal className="text-center max-w-2xl mx-auto mb-10">
+              <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white mb-2">
+                See Glyder in action
+              </h2>
+              <p className="text-sm text-[#4e635d] dark:text-[#94a3b8]">
+                Click through the movable editor, full-screen built-in browser, API Tester, and VS Code-style terminal before launching or downloading.
+              </p>
+            </Reveal>
+            <Reveal direction="scale" delayMs={80}>
+              <IdeShowcase onLaunchIde={onLaunchIde} />
+            </Reveal>
           </div>
         </section>
 
@@ -678,32 +787,67 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
           </Reveal>
         </section>
 
+        {/* FAQ Strip */}
+        <section id="faq" className="border-t border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#0b1412]">
+          <div className="max-w-[900px] mx-auto px-6 py-20">
+            <Reveal className="text-center mb-10">
+              <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white mb-2">
+                Frequently asked questions
+              </h2>
+              <p className="text-sm text-[#4e635d] dark:text-[#94a3b8]">
+                Quick answers about offline use, desktop installs, and privacy.
+              </p>
+            </Reveal>
+            <div className="divide-y divide-[#d5e1dc] dark:divide-[#213832] rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] overflow-hidden">
+              {FAQS.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div key={item.q}>
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      className="w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#f7faf8] dark:hover:bg-[#162622]/60 transition-colors cursor-pointer"
+                    >
+                      <span className="text-sm font-semibold text-[#0f1f1b] dark:text-white">{item.q}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#0f766e] dark:text-[#2dd4bf] shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    {isOpen && (
+                      <div className="px-6 pb-5 text-sm text-[#4e635d] dark:text-[#94a3b8] leading-relaxed">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
         {/* Try IDE at the very end */}
         <section id="try-ide" className="relative overflow-hidden border-t border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19]">
           <div
             aria-hidden="true"
             className="glyder-float-slow pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[36rem] h-[20rem] rounded-full bg-[#14b8a6]/14 dark:bg-[#2dd4bf]/14 blur-3xl"
           />
-          <Reveal className="relative max-w-[1200px] mx-auto px-6 py-24 text-center space-y-5">
-            <div className="mx-auto w-16 h-16 relative flex items-center justify-center mb-2">
-              <div
-                className="glyder-aura absolute inset-[-8px] rounded-full"
-                style={{
-                  background: 'radial-gradient(circle, rgba(20,184,166,0.35) 0%, transparent 70%)',
-                }}
-              />
-              <img
-                src={`${base}assets/glyder-logo.png`}
-                alt="Glyder flying badge"
-                referrerPolicy="no-referrer"
-                className="glyder-bob relative w-14 h-14 object-contain drop-shadow-[0_8px_16px_rgba(15,118,110,0.35)]"
-              />
-            </div>
+
+          {/* Destination Landing Tree framed cleanly on the bottom-left side */}
+          <GlyderTree
+            side="left"
+            perchRef={endPerchRef}
+            isPerched={perchState === 'end'}
+            className="absolute bottom-0 left-0 sm:left-2 lg:left-4 w-28 h-36 sm:w-48 sm:h-60 lg:w-64 lg:h-76 z-0 lg:z-10 opacity-90 lg:opacity-95"
+          />
+
+          <Reveal className="relative z-10 max-w-[1200px] mx-auto px-6 pt-20 pb-36 sm:py-28 text-center space-y-5">
             <h2 className="text-3xl font-bold tracking-tight text-[#0f1f1b] dark:text-white">
               Try Glyder IDE right in your browser
             </h2>
             <p className="text-sm text-[#4e635d] dark:text-[#94a3b8] max-w-xl mx-auto leading-relaxed">
-              Want to test the editor, movable Explorer, multi-session terminal, live Glyder Browser, API Tester, SQLite, and Time-Machine before downloading? Launch the live IDE instantly below.
+              Want to test the movable Explorer, multi-session terminal, full-screen Glyder Browser, live Network &amp; API Tester, SQLite, and Time-Machine before downloading? Launch the live IDE instantly below.
             </p>
             <div className="flex items-center justify-center pt-2">
               <button

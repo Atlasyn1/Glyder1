@@ -248,6 +248,55 @@
   transform: translate3d(0, 0, 0) scale(1);
 }
 
+@keyframes glyder-canopy-sway {
+  0%, 100% {
+    transform: rotate(0deg) translateX(0px);
+  }
+  50% {
+    transform: rotate(1.8deg) translateX(2.5px);
+  }
+}
+
+@keyframes glyder-leaf-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-34px, 78px, 0) rotate(140deg);
+  }
+}
+
+@keyframes glyder-landing-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+.glyder-canopy-sway {
+  animation: glyder-canopy-sway 5.2s ease-in-out infinite;
+}
+
+.glyder-leaf {
+  animation: glyder-leaf-fall 6.4s ease-in-out infinite;
+}
+
+.glyder-landing-ring {
+  animation: glyder-landing-ring 1.6s ease-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glyder-bob,
   .glyder-aura,
@@ -258,7 +307,10 @@
   .glyder-hero-enter-delay-2,
   .glyder-hero-enter-delay-3,
   .glyder-logo-hover:hover img,
-  .glyder-cta-shimmer:hover::after {
+  .glyder-cta-shimmer:hover::after,
+  .glyder-canopy-sway,
+  .glyder-leaf,
+  .glyder-landing-ring {
     animation: none !important;
   }
   .glyder-reveal {
