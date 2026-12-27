@@ -11,8 +11,8 @@ Glyder automatically switches to its built-in **browser engine** on static hosts
 1. Click the **GitHub** button in AI Studio to push this project to a new GitHub repo.
 2. Import that repo into any of these free hosts (no credit card required):
    - **Vercel** (`vercel.com`) — already configured via `vercel.json`
-   - **Netlify** (`app.netlify.com`) — already configured via `netlify.toml` & `public/_redirects`
-   - **Cloudflare Pages** (`pages.cloudflare.com`) — Build command: `npm run build`, Output directory: `dist`
+   - **Netlify** (`app.netlify.com`) — already configured via `netlify.toml`
+   - **Cloudflare Pages / Workers** (`pages.cloudflare.com`) — already configured via `wrangler.jsonc` (Build command: `npm run build`, Output directory: `dist`)
 3. You get a free live HTTPS link with auto-updates on every push.
 
 ### Option 2: GitHub Pages (100% inside GitHub)
