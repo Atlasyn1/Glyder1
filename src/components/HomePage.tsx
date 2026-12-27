@@ -128,13 +128,13 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
     const url = `/api/download/${kind}?os=${selectedOs}`;
     const a = document.createElement('a');
     a.href = url;
-    a.download = kind === 'desktop' ? osInfo.archive : osInfo.launcher;
+    a.download = kind === 'desktop' ? `glyder-ide-${selectedOs}.zip` : osInfo.launcher;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setDownloadedMsg(
       kind === 'desktop'
-        ? `Downloading ${osInfo.archive}`
+        ? `Downloading glyder-ide-${selectedOs}.zip`
         : `Downloading ${osInfo.launcher}`,
     );
     window.setTimeout(() => setDownloadedMsg(''), 4000);
@@ -151,7 +151,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
           >
             <span className="w-9 h-9 shrink-0 flex items-center justify-center">
               <img
-                src="/assets/glyder-logo.png"
+                src={`${import.meta.env.BASE_URL}assets/glyder-logo.png`}
                 alt="Glyder logo"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain"
@@ -493,7 +493,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 <h3 className="text-lg font-semibold text-[#0f1f1b] dark:text-white flex items-center gap-2.5">
                   <span className="w-8 h-8 shrink-0 flex items-center justify-center">
                     <img
-                      src="/assets/glyder-logo.png"
+                      src={`${import.meta.env.BASE_URL}assets/glyder-logo.png`}
                       alt="Glyder icon"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-contain"
@@ -540,7 +540,7 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
           <div className="flex items-center gap-2.5">
             <span className="w-6 h-6 shrink-0 flex items-center justify-center">
               <img
-                src="/assets/glyder-logo.png"
+                src={`${import.meta.env.BASE_URL}assets/glyder-logo.png`}
                 alt="Glyder logo"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain"

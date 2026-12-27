@@ -1,5 +1,15 @@
-import { useState } from 'react';
-import { CheckCircle2, Download, Monitor, Package, Terminal, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  ExternalLink,
+  Monitor,
+  Package,
+  Terminal,
+  X,
+} from 'lucide-react';
 import { detectBackendMode } from '../lib/api';
 import {
   triggerStaticDesktopBundleDownload,
@@ -13,6 +23,12 @@ interface DesktopDownloadModalProps {
   onClose: () => void;
 }
 
+const OS_LABELS: Record<TargetOs, string> = {
+  windows: 'Windows',
+  macos: 'macOS',
+  linux: 'Linux',
+};
+
 export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProps) {
   const [os, setOs] = useState<TargetOs>(() => {
     const ua = typeof navigator !== 'undefined' ? navigator.userAgent.toLowerCase() : '';
@@ -20,43 +36,117 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
     if (ua.includes('linux')) return 'linux';
     return 'windows';
   });
+  const [busy, setBusy] = useState<'' | 'desktop' | 'launcher'>('');
   const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [copiedCmd, setCopiedCmd] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  const origin = useMemo(
+    () => (typeof window !== 'undefined' ? window.location.origin : ''),
+    [],
+  );
+
+  const base = import.meta.env.BASE_URL || '/';
+  const directDesktopUrl = `${origin}/api/download/desktop?os=${os}`;
+  const directLauncherUrl = `${origin}/api/download/launcher?os=${os}`;
+  const ideUrl = `${origin}${base}?mode=ide`;
+
+  // Safe local launcher one-liners: they only write a tiny local shortcut file on the user's Desktop.
+  const quickCommand = useMemo(() => {
+    if (os === 'windows') {
+      const safeUrl = ideUrl.replace(/'/g, "''");
+      return `$u='${safeUrl}'; $p="$env:USERPROFILE\\Desktop\\Glyder-IDE.bat"; "@echo off\`r\`nwhere msedge >nul 2>nul && (start \`"\`" msedge --app=\`"$u\`" & exit /b 0)\`r\`nwhere chrome >nul 2>nul && (start \`"\`" chrome --app=\`"$u\`" & exit /b 0)\`r\`nstart \`"\`" \`"$u\`"" | Set-Content -Encoding ASCII $p; Start-Process $p`;
+    }
+    if (os === 'macos') {
+      return `cat <<'EOF' > ~/Desktop/Glyder-IDE.command\n#!/usr/bin/env bash\nif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\nEOF\nchmod +x ~/Desktop/Glyder-IDE.command && ~/Desktop/Glyder-IDE.command`;
+    }
+    return `cat <<'EOF' > ~/Desktop/glyder-ide.desktop\n[Desktop Entry]\nName=Glyder IDE\nExec=xdg-open "${ideUrl}"\nType=Application\nCategories=Development;IDE;\nTerminal=false\nEOF\nchmod +x ~/Desktop/glyder-ide.desktop && xdg-open "${ideUrl}"`;
+  }, [ideUrl, os]);
 
   if (!open) return null;
 
   const handleDownload = async (kind: 'desktop' | 'launcher') => {
-    const mode = await detectBackendMode();
-    if (mode === 'static') {
+    setError('');
+    setStatus('');
+    setBusy(kind);
+    try {
+      const mode = await detectBackendMode();
+      if (mode === 'static') {
+        const filename =
+          kind === 'desktop'
+            ? triggerStaticDesktopBundleDownload(os)
+            : triggerStaticLauncherDownload(os);
+        setStatus(`Triggered download for ${filename}. If blocked inside preview, click "Open IDE in Full Tab" and retry.`);
+        return;
+      }
+
+      const url = kind === 'desktop' ? directDesktopUrl : directLauncherUrl;
       const filename =
         kind === 'desktop'
-          ? triggerStaticDesktopBundleDownload(os)
-          : triggerStaticLauncherDownload(os);
-      setStatus(`Downloaded ${filename}`);
-      window.setTimeout(() => setStatus(''), 5000);
-      return;
+          ? `glyder-ide-${os}.zip`
+          : os === 'windows'
+          ? 'Glyder-IDE.bat'
+          : os === 'macos'
+          ? 'Glyder-IDE.command'
+          : 'glyder-ide.desktop';
+
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error(`Server returned HTTP ${resp.status}.`);
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+      setStatus(`Downloaded ${filename} (${Math.round(blob.size / 1024)} KB). Extract it and run the launcher inside.`);
+    } catch (err) {
+      setError(
+        `${err instanceof Error ? err.message : 'Download blocked by preview frame.'} Use "Open direct download link" or the terminal command below.`,
+      );
+    } finally {
+      setBusy('');
     }
-
-    const url = `/api/download/${kind}?os=${os}`;
-    const filename =
-      kind === 'desktop'
-        ? os === 'windows'
-          ? 'glyder-ide-windows.zip'
-          : `glyder-ide-${os}.tar.gz`
-        : os === 'windows'
-        ? 'Glyder-IDE.bat'
-        : os === 'macos'
-        ? 'Glyder-IDE.command'
-        : 'glyder-ide.desktop';
-
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setStatus(`Downloading ${filename}`);
-    window.setTimeout(() => setStatus(''), 5000);
   };
+
+  const copyText = async (text: string, which: 'cmd' | 'url') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (which === 'cmd') {
+        setCopiedCmd(true);
+        window.setTimeout(() => setCopiedCmd(false), 2000);
+      } else {
+        setCopiedUrl(true);
+        window.setTimeout(() => setCopiedUrl(false), 2000);
+      }
+    } catch {
+      setError('Clipboard access was blocked — select the text manually and press Ctrl+C / Cmd+C.');
+    }
+  };
+
+  const builderHint =
+    os === 'windows'
+      ? 'Includes offline IDE + Glyder.vbs + build-windows-exe.bat (.exe)'
+      : os === 'macos'
+      ? 'Includes offline IDE + launch-macos.command + build-macos-dmg.command (.dmg)'
+      : 'Includes offline IDE + launch-linux.sh + build-linux-appimage.sh (.AppImage/.deb)';
+
+  const launcherLabel =
+    os === 'windows'
+      ? 'Quick Windows Launcher (Glyder-IDE.bat)'
+      : os === 'macos'
+      ? 'Quick macOS Launcher (Glyder-IDE.command)'
+      : 'Linux Desktop Entry (glyder-ide.desktop)';
+
+  const terminalTitle =
+    os === 'windows'
+      ? 'Instant Windows Launcher (PowerShell)'
+      : os === 'macos'
+      ? 'Instant macOS Launcher (Terminal)'
+      : 'Instant Linux Launcher (Bash)';
 
   return (
     <div
@@ -64,13 +154,13 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] shadow-2xl overflow-hidden"
+        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 flex items-center justify-between border-b border-[#d5e1dc] dark:border-[#213832]">
+        <div className="px-5 py-4 flex items-center justify-between border-b border-[#d5e1dc] dark:border-[#213832] sticky top-0 bg-white dark:bg-[#101c19]">
           <div className="flex items-center gap-2.5">
             <img
-              src="/assets/glyder-logo.png"
+              src={`${base}assets/glyder-logo.png`}
               alt="Glyder logo"
               className="w-7 h-7 object-contain"
               referrerPolicy="no-referrer"
@@ -80,7 +170,7 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
                 Download Glyder IDE Desktop
               </h2>
               <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
-                Opens directly into the IDE window — no browser tabs, no website
+                Windows, macOS &amp; Linux — standalone IDE window only
               </p>
             </div>
           </div>
@@ -98,59 +188,53 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
             {(['windows', 'macos', 'linux'] as const).map((item) => (
               <button
                 key={item}
-                onClick={() => setOs(item)}
-                className={`px-3.5 py-1.5 text-xs font-medium rounded-md capitalize cursor-pointer transition-colors ${
+                onClick={() => {
+                  setOs(item);
+                  setStatus('');
+                  setError('');
+                }}
+                className={`px-3.5 py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors ${
                   os === item
                     ? 'bg-white dark:bg-[#0b1412] text-[#0f1f1b] dark:text-white shadow-sm'
                     : 'text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f1f1b] dark:hover:text-white'
                 }`}
               >
-                {item === 'macos' ? 'macOS' : item}
+                {OS_LABELS[item]}
               </button>
             ))}
           </div>
 
           <div className="space-y-2.5">
             <button
+              disabled={busy !== ''}
               onClick={() => void handleDownload('desktop')}
-              className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              className="w-full px-4 py-3 rounded-lg bg-[#0f766e] hover:bg-[#0d625b] disabled:opacity-60 text-white text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Package className="w-5 h-5 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs font-semibold">
-                    {os === 'windows'
-                      ? 'Windows Desktop Bundle (.zip)'
-                      : os === 'macos'
-                      ? 'macOS Desktop Bundle (.tar.gz)'
-                      : 'Linux Desktop Bundle (.tar.gz)'}
+                    {busy === 'desktop' ? 'Preparing bundle...' : `Download ${OS_LABELS[os]} Bundle (.zip)`}
                   </p>
-                  <p className="text-[11px] text-white/80 truncate">
-                    {os === 'windows'
-                      ? 'Includes Glyder.vbs silent app launcher + build-windows-exe.bat'
-                      : 'Electron desktop shell + native installer builder'}
-                  </p>
+                  <p className="text-[11px] text-white/80 truncate">{builderHint}</p>
                 </div>
               </div>
               <Download className="w-4 h-4 shrink-0" />
             </button>
 
             <button
+              disabled={busy !== ''}
               onClick={() => void handleDownload('launcher')}
-              className="w-full px-4 py-2.5 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] hover:border-[#14b8a6] text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
+              className="w-full px-4 py-2.5 rounded-lg border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] hover:border-[#14b8a6] disabled:opacity-60 text-left flex items-center justify-between gap-3 cursor-pointer transition-colors"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <Monitor className="w-4 h-4 text-[#0f766e] dark:text-[#2dd4bf] shrink-0" />
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-[#0f1f1b] dark:text-[#e6f2ef]">
-                    {os === 'windows'
-                      ? 'Quick Windows Launcher (Glyder-IDE.bat)'
-                      : os === 'macos'
-                      ? 'Quick macOS Launcher (Glyder-IDE.command)'
-                      : 'Linux Desktop Entry (glyder-ide.desktop)'}
+                    {busy === 'launcher' ? 'Preparing launcher...' : launcherLabel}
                   </p>
                   <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c] truncate">
-                    Double-click to open Glyder IDE in its own frameless app window
+                    Opens Glyder IDE in a frameless desktop window
                   </p>
                 </div>
               </div>
@@ -158,25 +242,75 @@ export function DesktopDownloadModal({ open, onClose }: DesktopDownloadModalProp
             </button>
           </div>
 
-          {os === 'windows' && (
-            <div className="p-3 rounded-lg bg-[#f4f8f6] dark:bg-[#0b1412] border border-[#d5e1dc] dark:border-[#213832] space-y-1.5 text-[11px] text-[#374151] dark:text-[#c8ddd7]">
-              <p className="font-semibold text-[#0f1f1b] dark:text-[#e6f2ef] flex items-center gap-1.5">
-                <Terminal className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#2dd4bf]" />
-                How to get a native Windows .exe
-              </p>
-              <p>
-                1. Extract <span className="font-mono">glyder-ide-windows.zip</span> and double-click <span className="font-mono">Glyder.vbs</span> to launch the IDE immediately with zero setup.
-              </p>
-              <p>
-                2. To compile real <span className="font-mono">Glyder-Setup.exe</span> &amp; <span className="font-mono">Glyder-Portable.exe</span>, double-click <span className="font-mono">build-windows-exe.bat</span> (or run the included GitHub Actions workflow in the cloud for free).
-              </p>
+          <div className="p-3 rounded-lg bg-[#f4f8f6] dark:bg-[#0b1412] border border-[#d5e1dc] dark:border-[#213832] space-y-2">
+            <p className="text-[11px] font-semibold text-[#0f1f1b] dark:text-[#e6f2ef]">
+              Preview blocked the download? Use a direct link:
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={directDesktopUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f766e] dark:text-[#2dd4bf] hover:border-[#14b8a6]"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Open direct download link
+              </a>
+              <button
+                type="button"
+                onClick={() => void copyText(directDesktopUrl, 'url')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] cursor-pointer"
+              >
+                {copiedUrl ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                {copiedUrl ? 'Link Copied' : 'Copy Download Link'}
+              </button>
+              <a
+                href={ideUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6]"
+              >
+                <ExternalLink className="w-3 h-3" />
+                Open IDE in Full Tab
+              </a>
             </div>
-          )}
+            <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
+              On Chrome or Edge in a full tab, click the <strong>Install</strong> icon in the address bar to pin Glyder IDE directly as a native app window.
+            </p>
+          </div>
+
+          <div className="p-3 rounded-lg bg-[#f4f8f6] dark:bg-[#0b1412] border border-[#d5e1dc] dark:border-[#213832] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold text-[#0f1f1b] dark:text-[#e6f2ef] flex items-center gap-1.5">
+                <Terminal className="w-3.5 h-3.5 text-[#0f766e] dark:text-[#2dd4bf]" />
+                {terminalTitle}
+              </p>
+              <button
+                type="button"
+                onClick={() => void copyText(quickCommand, 'cmd')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded bg-[#0f766e] hover:bg-[#0d625b] text-white cursor-pointer shrink-0"
+              >
+                {copiedCmd ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                {copiedCmd ? 'Copied!' : 'Copy Command'}
+              </button>
+            </div>
+            <pre className="p-2 rounded bg-white dark:bg-[#101c19] border border-[#d5e1dc] dark:border-[#213832] text-[10px] font-mono text-[#374151] dark:text-[#c8ddd7] overflow-x-auto whitespace-pre-wrap break-all">
+              {quickCommand}
+            </pre>
+            <p className="text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
+              Creates a local Glyder shortcut on your Desktop and launches the standalone IDE immediately (no remote scripts).
+            </p>
+          </div>
 
           {status && (
-            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 flex items-start gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>{status}</span>
+            </p>
+          )}
+          {error && (
+            <p className="text-xs font-medium text-red-600 dark:text-red-400">
+              {error}
             </p>
           )}
         </div>

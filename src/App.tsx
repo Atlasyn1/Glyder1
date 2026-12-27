@@ -989,7 +989,7 @@ export default function App() {
           <div className="flex items-center gap-2 shrink-0">
             <span className="w-7 h-7 shrink-0 flex items-center justify-center">
               <img
-                src="/assets/glyder-logo.png"
+                src={`${import.meta.env.BASE_URL}assets/glyder-logo.png`}
                 alt="Glyder logo"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-contain"

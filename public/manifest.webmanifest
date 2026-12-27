@@ -1,0 +1,17 @@
+{
+  "name": "Glyder IDE",
+  "short_name": "Glyder",
+  "description": "Standalone developer workspace and code editor",
+  "start_url": "./?mode=ide",
+  "display": "standalone",
+  "background_color": "#0b1412",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./assets/glyder-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

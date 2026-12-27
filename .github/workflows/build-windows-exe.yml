@@ -1,4 +1,4 @@
-name: Build Glyder Windows EXE
+name: Build Glyder Desktop Apps (Windows, macOS, Linux)
 
 on:
   workflow_dispatch:
@@ -7,10 +7,32 @@ on:
       - 'v*'
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
+  build-desktop:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows EXE
+            os: windows-latest
+            build_cmd: npm run build:win
+            artifact_name: Glyder-IDE-Windows-EXE
+            artifact_path: desktop-build/dist-exe/*.exe
+          - label: macOS DMG
+            os: macos-latest
+            build_cmd: npm run build:mac
+            artifact_name: Glyder-IDE-macOS-DMG
+            artifact_path: desktop-build/dist-exe/*.dmg
+          - label: Linux AppImage
+            os: ubuntu-latest
+            build_cmd: npm run build:linux
+            artifact_name: Glyder-IDE-Linux
+            artifact_path: |
+              desktop-build/dist-exe/*.AppImage
+              desktop-build/dist-exe/*.deb
 
     steps:
       - name: Checkout repository
@@ -20,157 +42,114 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Install dependencies & build Glyder IDE
         run: |
-          npm install
+          npm install --no-audit --no-fund --legacy-peer-deps
           npm run build
 
-      - name: Prepare Electron desktop wrapper (IDE-only)
+      - name: Prepare Electron desktop wrapper (Windows)
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path desktop-build/app | Out-Null
           Copy-Item -Recurse -Force dist/* desktop-build/app/
-          @'
-          {
-            "name": "glyder-ide",
-            "productName": "Glyder IDE",
-            "version": "1.0.0",
-            "description": "Glyder IDE — Standalone Desktop Code Editor",
-            "main": "electron-main.cjs",
-            "scripts": {
-              "build:win": "electron-builder --win nsis portable"
+
+      - name: Prepare Electron desktop wrapper (macOS / Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p desktop-build/app
+          cp -r dist/* desktop-build/app/
+
+      - name: Write Electron config & main script
+        shell: bash
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const pkg = {
+            name: "glyder-ide",
+            productName: "Glyder IDE",
+            version: "1.0.0",
+            description: "Glyder IDE — Standalone Desktop Code Editor",
+            main: "electron-main.cjs",
+            scripts: {
+              "build:win": "electron-builder --win nsis portable",
+              "build:mac": "electron-builder --mac dmg",
+              "build:linux": "electron-builder --linux AppImage deb"
             },
-            "devDependencies": {
-              "electron": "^33.0.0",
+            devDependencies: {
+              electron: "^33.0.0",
               "electron-builder": "^25.0.0"
             },
-            "build": {
-              "appId": "dev.chord.glyder",
-              "productName": "Glyder IDE",
-              "directories": { "output": "dist-exe" },
-              "files": ["electron-main.cjs", "app/**/*", "package.json"],
-              "win": {
-                "target": [
-                  { "target": "nsis", "arch": ["x64"] },
-                  { "target": "portable", "arch": ["x64"] }
+            build: {
+              appId: "dev.chord.glyder",
+              productName: "Glyder IDE",
+              directories: { output: "dist-exe" },
+              files: ["electron-main.cjs", "app/**/*", "package.json"],
+              win: {
+                target: [
+                  { target: "nsis", arch: ["x64"] },
+                  { target: "portable", arch: ["x64"] }
                 ],
-                "artifactName": "Glyder-${version}-${target}.${ext}"
+                artifactName: "Glyder-${version}-${target}.${ext}"
               },
-              "nsis": {
-                "oneClick": false,
-                "allowToChangeInstallationDirectory": true,
-                "createDesktopShortcut": true,
-                "shortcutName": "Glyder IDE"
+              mac: {
+                target: [{ target: "dmg" }],
+                category: "public.app-category.developer-tools",
+                identity: null
+              },
+              linux: {
+                target: ["AppImage", "deb"],
+                category: "Development"
               }
             }
-          }
-          '@ | Set-Content -Encoding UTF8 desktop-build/package.json
-
-          @'
-          const path = require('node:path');
-          const fs = require('node:fs');
-          const http = require('node:http');
-          const { app, BrowserWindow, Menu, shell } = require('electron');
-
-          const MIME = {
-            '.html': 'text/html; charset=utf-8',
-            '.js': 'text/javascript; charset=utf-8',
-            '.css': 'text/css; charset=utf-8',
-            '.json': 'application/json; charset=utf-8',
-            '.png': 'image/png',
-            '.jpg': 'image/jpeg',
-            '.jpeg': 'image/jpeg',
-            '.svg': 'image/svg+xml',
-            '.ico': 'image/x-icon',
-            '.woff2': 'font/woff2',
           };
-
-          function startLocalStaticServer(appDir) {
+          fs.writeFileSync("desktop-build/package.json", JSON.stringify(pkg, null, 2));
+          const main = `const path = require("node:path");
+          const fs = require("node:fs");
+          const http = require("node:http");
+          const { app, BrowserWindow, Menu, shell } = require("electron");
+          const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2" };
+          function startServer(dir) {
             return new Promise((resolve) => {
-              const server = http.createServer((req, res) => {
-                const reqPath = (req.url || '/').split('?')[0];
-                if (reqPath === '/api/health') {
-                  res.writeHead(404);
-                  res.end();
-                  return;
-                }
-                let filePath = path.join(appDir, reqPath === '/' ? 'index.html' : reqPath);
-                if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-                  filePath = path.join(appDir, 'index.html');
-                }
-                const ext = path.extname(filePath).toLowerCase();
-                res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
-                fs.createReadStream(filePath).pipe(res);
+              const s = http.createServer((req, res) => {
+                const p = (req.url || "/").split("?")[0];
+                if (p === "/api/health") { res.writeHead(404); res.end(); return; }
+                let fp = path.join(dir, p === "/" ? "index.html" : p);
+                if (!fs.existsSync(fp) || fs.statSync(fp).isDirectory()) fp = path.join(dir, "index.html");
+                res.writeHead(200, { "Content-Type": MIME[path.extname(fp).toLowerCase()] || "application/octet-stream" });
+                fs.createReadStream(fp).pipe(res);
               });
-              server.listen(0, '127.0.0.1', () => {
-                const addr = server.address();
-                resolve({ server, url: `http://127.0.0.1:${addr.port}/?mode=ide` });
-              });
+              s.listen(0, "127.0.0.1", () => resolve({ s, url: "http://127.0.0.1:" + s.address().port + "/?mode=ide" }));
             });
           }
-
-          let activeServer = null;
-
+          let srv = null;
           async function createWindow() {
-            const appDir = path.join(__dirname, 'app');
-            const iconPath = path.join(appDir, 'assets', 'glyder-logo.png');
-            let targetUrl = process.env.GLYDER_URL;
-            if (!targetUrl && fs.existsSync(path.join(appDir, 'index.html'))) {
-              const srv = await startLocalStaticServer(appDir);
-              activeServer = srv.server;
-              targetUrl = srv.url;
-            }
-            const win = new BrowserWindow({
-              width: 1440,
-              height: 900,
-              minWidth: 960,
-              minHeight: 620,
-              title: 'Glyder IDE',
-              icon: fs.existsSync(iconPath) ? iconPath : undefined,
-              backgroundColor: '#0b1412',
-              webPreferences: {
-                contextIsolation: true,
-                nodeIntegration: false,
-                sandbox: true,
-              },
-            });
-            win.loadURL(targetUrl || 'http://127.0.0.1:3000/?mode=ide');
-            win.webContents.setWindowOpenHandler(({ url }) => {
-              if (url.startsWith('https://') || url.startsWith('http://')) shell.openExternal(url);
-              return { action: 'deny' };
-            });
-            Menu.setApplicationMenu(
-              Menu.buildFromTemplate([
-                { label: 'Glyder', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'quit' }] },
-                { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-                { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
-              ])
-            );
+            const dir = path.join(__dirname, "app");
+            const icon = path.join(dir, "assets", "glyder-logo.png");
+            let url = process.env.GLYDER_URL;
+            if (!url && fs.existsSync(path.join(dir, "index.html"))) { const r = await startServer(dir); srv = r.s; url = r.url; }
+            const win = new BrowserWindow({ width: 1440, height: 900, minWidth: 960, minHeight: 620, title: "Glyder IDE", icon: fs.existsSync(icon) ? icon : undefined, backgroundColor: "#0b1412", webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+            win.loadURL(url || "http://127.0.0.1:3000/?mode=ide");
+            win.webContents.setWindowOpenHandler(({ url: u }) => { if (u.startsWith("https://") || u.startsWith("http://")) shell.openExternal(u); return { action: "deny" }; });
+            Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: "Glyder", submenu: [{ role: "reload" }, { role: "forceReload" }, { role: "toggleDevTools" }, { type: "separator" }, { role: "quit" }] }, { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] }, { label: "View", submenu: [{ role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { type: "separator" }, { role: "togglefullscreen" }] }]));
           }
+          app.whenReady().then(() => { void createWindow(); });
+          app.on("window-all-closed", () => { if (srv) srv.close(); if (process.platform !== "darwin") app.quit(); });
+          `;
+          fs.writeFileSync("desktop-build/electron-main.cjs", main);
+          '
 
-          app.whenReady().then(() => {
-            void createWindow();
-            app.on('activate', () => {
-              if (BrowserWindow.getAllWindows().length === 0) void createWindow();
-            });
-          });
-          app.on('window-all-closed', () => {
-            if (activeServer) activeServer.close();
-            if (process.platform !== 'darwin') app.quit();
-          });
-          '@ | Set-Content -Encoding UTF8 desktop-build/electron-main.cjs
-
-      - name: Build Windows Setup EXE & Portable EXE
+      - name: Install Electron & build native installer
         working-directory: desktop-build
         run: |
-          npm install
-          npm run build:win
+          npm install --no-audit --no-fund
+          ${{ matrix.build_cmd }}
 
-      - name: Upload Windows EXE Installers
+      - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Glyder-IDE-Windows-EXE
-          path: desktop-build/dist-exe/*.exe
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_path }}
           if-no-files-found: error

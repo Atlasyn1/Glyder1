@@ -90,7 +90,6 @@ async function createWindow() {
     title: 'Glyder IDE',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     backgroundColor: '#0b1412',
-    autoHideMenuBar: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -180,8 +179,8 @@ export function buildDesktopArchive(targetOs: TargetOs, originUrl?: string): { b
     scripts: {
       start: 'electron .',
       'build:win': 'electron-builder --win nsis portable',
-      'build:mac': 'electron-builder --mac',
-      'build:linux': 'electron-builder --linux',
+      'build:mac': 'electron-builder --mac dmg',
+      'build:linux': 'electron-builder --linux AppImage deb',
     },
     devDependencies: {
       electron: '^33.0.0',
@@ -205,8 +204,15 @@ export function buildDesktopArchive(targetOs: TargetOs, originUrl?: string): { b
         createDesktopShortcut: true,
         shortcutName: 'Glyder IDE',
       },
-      mac: { target: 'dmg' },
-      linux: { target: ['AppImage', 'deb'] },
+      mac: {
+        target: ['dmg'],
+        category: 'public.app-category.developer-tools',
+        identity: null,
+      },
+      linux: {
+        target: ['AppImage', 'deb'],
+        category: 'Development',
+      },
     },
   };
 
@@ -237,69 +243,58 @@ export function buildDesktopArchive(targetOs: TargetOs, originUrl?: string): { b
     '@echo off',
     'title Build Glyder Windows EXE',
     'cd /d "%~dp0"',
-    'echo Installing Electron builder (requires Node.js 18+)...',
-    'call npm install',
-    'if errorlevel 1 (echo Failed to install dependencies. Install Node.js from https://nodejs.org && pause && exit /b 1)',
-    'echo Building Glyder-Setup.exe and Glyder-Portable.exe...',
+    'call npm install --no-audit --no-fund',
     'call npm run build:win',
-    'echo.',
-    'echo Done! Find your .exe files inside the dist-exe folder.',
     'if exist "dist-exe" start "" "dist-exe"',
     'pause',
     '',
   ].join('\r\n');
 
-  const macCmd = `#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\n[ -d node_modules ] || npm install\nnpm start\n`;
-  const linuxSh = `#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\n[ -d node_modules ] || npm install\nnpm start\n`;
+  const macLaunch = `#!/usr/bin/env bash\ncd "$(dirname "$0")"\nif [ -x "node_modules/.bin/electron" ]; then\n  exec "node_modules/.bin/electron" .\nelif [ -d "/Applications/Google Chrome.app" ]; then\n  open -na "Google Chrome" --args --app="${ideUrl}"\nelse\n  open "${ideUrl}"\nfi\n`;
+  const macBuildDmg = `#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\nnpm install --no-audit --no-fund\nnpm run build:mac\nopen dist-exe\n`;
+  const linuxLaunch = `#!/usr/bin/env bash\ncd "$(dirname "$0")"\nif [ -x "node_modules/.bin/electron" ]; then\n  exec "node_modules/.bin/electron" .\nelif command -v google-chrome >/dev/null 2>&1; then\n  exec google-chrome --app="${ideUrl}"\nelif command -v chromium >/dev/null 2>&1; then\n  exec chromium --app="${ideUrl}"\nelse\n  exec xdg-open "${ideUrl}"\nfi\n`;
+  const linuxBuildApp = `#!/usr/bin/env bash\nset -e\ncd "$(dirname "$0")"\nnpm install --no-audit --no-fund\nnpm run build:linux\necho "Installers saved inside dist-exe/"\n`;
 
   fs.writeFileSync(path.join(bundleDir, 'Glyder.bat'), winBat, 'utf-8');
   fs.writeFileSync(path.join(bundleDir, 'Glyder.vbs'), winVbs, 'utf-8');
   fs.writeFileSync(path.join(bundleDir, 'build-windows-exe.bat'), buildExeBat, 'utf-8');
-  fs.writeFileSync(path.join(bundleDir, 'launch-macos.command'), macCmd, { mode: 0o755 });
-  fs.writeFileSync(path.join(bundleDir, 'launch-linux.sh'), linuxSh, { mode: 0o755 });
+  fs.writeFileSync(path.join(bundleDir, 'launch-macos.command'), macLaunch, { mode: 0o755 });
+  fs.writeFileSync(path.join(bundleDir, 'build-macos-dmg.command'), macBuildDmg, { mode: 0o755 });
+  fs.writeFileSync(path.join(bundleDir, 'launch-linux.sh'), linuxLaunch, { mode: 0o755 });
+  fs.writeFileSync(path.join(bundleDir, 'build-linux-appimage.sh'), linuxBuildApp, { mode: 0o755 });
 
   const readme = `Glyder IDE Desktop (${targetOs})
 ================================
 
-This package opens straight into Glyder IDE (editor, explorer, terminal,
-live preview, SQL, Git, Time-Machine, API Studio, and BYOK AI) — no website.
+Opens straight into Glyder IDE (no marketing website).
 
-1. Instant Launch (Windows — zero setup)
-   - Extract this folder.
-   - Double-click "Glyder.vbs" (no black console window) or "Glyder.bat".
+1. Windows
+   - Instant launch: Double-click "Glyder.vbs" (no console flash) or "Glyder.bat".
+   - Native .exe installer & portable .exe: Double-click "build-windows-exe.bat" (Node.js 18+).
 
-2. Build Real Native Windows .exe Files (Setup.exe + Portable.exe)
-   - Make sure Node.js 18+ is installed (https://nodejs.org).
-   - Double-click "build-windows-exe.bat".
-   - Both Glyder-1.0.0-nsis.exe (installer) and Glyder-1.0.0-portable.exe
-     will be created in the "dist-exe" folder.
-   ${hasOfflineDist ? '- Offline IDE files are already bundled inside "app/".' : `- Online IDE URL: ${ideUrl}`}
+2. macOS
+   - Instant launch: Right-click "launch-macos.command" -> Open (or run chmod +x launch-macos.command && ./launch-macos.command).
+   - Native .dmg app: Run ./build-macos-dmg.command (Node.js 18+).
 
-3. macOS / Linux
-   - macOS: Double-click launch-macos.command
-   - Linux: Run chmod +x launch-linux.sh && ./launch-linux.sh
+3. Linux
+   - Instant launch: Run chmod +x launch-linux.sh && ./launch-linux.sh.
+   - Native .AppImage & .deb: Run ./build-linux-appimage.sh (Node.js 18+).
+
+${hasOfflineDist ? 'Offline IDE bundle is included inside app/.' : `Online IDE URL: ${ideUrl}`}
 `;
   fs.writeFileSync(path.join(bundleDir, 'README.txt'), readme, 'utf-8');
 
   try {
-    if (targetOs === 'windows') {
-      const archiveName = 'glyder-ide-windows.zip';
-      const archivePath = path.join(tmpDir, archiveName);
-      execFileSync('python3', [
-        '-c',
-        'import os, sys, zipfile\nroot, out = sys.argv[1], sys.argv[2]\nwith zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:\n  for dp, _, fns in os.walk(root):\n    for fn in fns:\n      fp = os.path.join(dp, fn)\n      arc = os.path.relpath(fp, os.path.dirname(root))\n      z.write(fp, arc)\n',
-        bundleDir,
-        archivePath,
-      ]);
-      const buffer = fs.readFileSync(archivePath);
-      return { buffer, filename: archiveName, mime: 'application/zip' };
-    }
-
-    const archiveName = `glyder-ide-${targetOs}.tar.gz`;
+    const archiveName = `glyder-ide-${targetOs}.zip`;
     const archivePath = path.join(tmpDir, archiveName);
-    execFileSync('tar', ['-czf', archivePath, '-C', tmpDir, 'glyder-ide']);
+    execFileSync('python3', [
+      '-c',
+      'import os, sys, zipfile\nroot, out = sys.argv[1], sys.argv[2]\nwith zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:\n  for dp, _, fns in os.walk(root):\n    for fn in fns:\n      fp = os.path.join(dp, fn)\n      arc = os.path.relpath(fp, os.path.dirname(root))\n      zi = zipfile.ZipInfo.from_file(fp, arc)\n      zi.compress_type = zipfile.ZIP_DEFLATED\n      if fn.endswith((".sh", ".command")):\n        zi.external_attr = (0o755 << 16)\n      with open(fp, "rb") as f:\n        z.writestr(zi, f.read())\n',
+      bundleDir,
+      archivePath,
+    ]);
     const buffer = fs.readFileSync(archivePath);
-    return { buffer, filename: archiveName, mime: 'application/gzip' };
+    return { buffer, filename: archiveName, mime: 'application/zip' };
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
