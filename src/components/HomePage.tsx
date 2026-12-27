@@ -4,10 +4,17 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Menu,
   Moon,
   Sun,
   Terminal,
+  X,
 } from 'lucide-react';
+import { detectBackendMode } from '../lib/api';
+import {
+  triggerStaticDesktopBundleDownload,
+  triggerStaticLauncherDownload,
+} from '../lib/localEngine';
 import type { RuntimeInfo } from '../types';
 
 type TargetOs = 'windows' | 'macos' | 'linux';
@@ -95,11 +102,29 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
   const [downloadedMsg, setDownloadedMsg] = useState('');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [archImgFailed, setArchImgFailed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const osInfo = OS_META[selectedOs];
   const installedCount = runtimes.filter((r) => r.installed).length;
 
-  const triggerDownload = (kind: 'desktop' | 'launcher') => {
+  const scrollToSection = (id: string) => {
+    setMobileMenuOpen(false);
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const triggerDownload = async (kind: 'desktop' | 'launcher') => {
+    const mode = await detectBackendMode();
+    if (mode === 'static') {
+      const name =
+        kind === 'desktop'
+          ? triggerStaticDesktopBundleDownload(selectedOs)
+          : triggerStaticLauncherDownload(selectedOs);
+      setDownloadedMsg(`Downloaded ${name}`);
+      window.setTimeout(() => setDownloadedMsg(''), 4000);
+      return;
+    }
+
     const url = `/api/download/${kind}?os=${selectedOs}`;
     const a = document.createElement('a');
     a.href = url;
@@ -116,13 +141,13 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
   };
 
   return (
-    <div className="h-screen w-screen overflow-y-auto bg-[#f7faf8] dark:bg-[#0b1412] text-[#0f1f1b] dark:text-[#e6f2ef]">
-      {/* Strict 3-zone Top Bar Contract */}
+    <div className="h-screen w-screen overflow-y-auto scroll-smooth bg-[#f7faf8] dark:bg-[#0b1412] text-[#0f1f1b] dark:text-[#e6f2ef]">
+      {/* Strict 3-zone Top Bar Contract with Mobile Drawer */}
       <header className="sticky top-0 z-30 h-16 border-b border-[#d5e1dc] dark:border-[#213832] bg-white/95 dark:bg-[#0b1412]/95 backdrop-blur">
-        <div className="max-w-[1200px] mx-auto h-full px-6 flex items-center justify-between gap-8">
-          <a
-            href="#top"
-            className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#0f1f1b] dark:text-white whitespace-nowrap shrink-0"
+        <div className="max-w-[1200px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 md:gap-8">
+          <button
+            onClick={() => scrollToSection('top')}
+            className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#0f1f1b] dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span className="w-9 h-9 shrink-0 flex items-center justify-center">
               <img
@@ -133,30 +158,59 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
               />
             </span>
             <span>Glyder</span>
-          </a>
+          </button>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4e635d] dark:text-[#94a3b8]">
-            <a href="#features" className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            <button onClick={() => scrollToSection('features')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               Features
-            </a>
-            <a href="#languages" className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            </button>
+            <button onClick={() => scrollToSection('languages')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               Languages
-            </a>
-            <a href="#workflow" className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            </button>
+            <button onClick={() => scrollToSection('workflow')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               Workflow
-            </a>
-            <a href="#download" className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0">
+            </button>
+            <button onClick={() => scrollToSection('download')} className="hover:text-[#0f1f1b] dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">
               Download
-            </a>
+            </button>
           </nav>
 
-          <button
-            onClick={() => onLaunchIde('explorer')}
-            className="px-4 py-2 text-xs font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Open Live IDE
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => onLaunchIde('explorer')}
+              className="px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Open Live IDE
+            </button>
+            <button
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle navigation menu"
+              className="md:hidden p-2 rounded-md border border-[#d5e1dc] dark:border-[#213832] text-[#0f1f1b] dark:text-[#e6f2ef] hover:bg-[#eef4f1] dark:hover:bg-[#162622] cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
+
+        {/* Mobile slide-down navigation drawer */}
+        {mobileMenuOpen && (
+          <nav className="md:hidden border-t border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] px-4 py-3 flex flex-col gap-1 shadow-lg">
+            {[
+              { id: 'features', label: 'Features' },
+              { id: 'languages', label: 'Languages' },
+              { id: 'workflow', label: 'Workflow' },
+              { id: 'download', label: 'Download' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                onClick={() => scrollToSection(item.id)}
+                className="w-full text-left px-3 py-2.5 text-sm font-medium rounded-md text-[#0f1f1b] dark:text-[#e6f2ef] hover:bg-[#eef4f1] dark:hover:bg-[#162622] cursor-pointer"
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
       <main id="top">
@@ -177,13 +231,13 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
                 Stop jumping between a code editor, browser console, terminal, HTTP client, SQL viewer, and Git app. Glyder combines editing, multi-language execution, live preview, debugging, APIs, databases, and diagrams in one downloadable environment.
               </p>
               <div className="flex flex-wrap items-center gap-4">
-                <a
-                  href="#download"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0"
+                <button
+                  onClick={() => scrollToSection('download')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   Download for {osInfo.label}
-                </a>
+                </button>
                 <button
                   onClick={() => onLaunchIde('explorer')}
                   className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#101c19] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -462,14 +516,14 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
 
               <div className="md:col-span-5 flex flex-col gap-3">
                 <button
-                  onClick={() => triggerDownload('desktop')}
+                  onClick={() => void triggerDownload('desktop')}
                   className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
-                  Download Desktop Bundle (.tar.gz)
+                  Download Desktop Bundle
                 </button>
                 <button
-                  onClick={() => triggerDownload('launcher')}
+                  onClick={() => void triggerDownload('launcher')}
                   className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-medium rounded-md border border-[#d5e1dc] dark:border-[#213832] bg-[#f7faf8] dark:bg-[#162622] text-[#0f1f1b] dark:text-[#e6f2ef] hover:border-[#14b8a6] transition-colors cursor-pointer"
                 >
                   Download Quick App Launcher ({osInfo.launcher})
@@ -503,9 +557,9 @@ export function HomePage({ theme, runtimes, onToggleTheme, onLaunchIde }: HomePa
             <button onClick={() => onLaunchIde('projects')} className="hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
               Projects
             </button>
-            <a href="#download" className="hover:text-[#0f1f1b] dark:hover:text-white">
+            <button onClick={() => scrollToSection('download')} className="hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer">
               Download
-            </a>
+            </button>
             <button
               onClick={onToggleTheme}
               className="inline-flex items-center gap-1.5 hover:text-[#0f1f1b] dark:hover:text-white cursor-pointer"

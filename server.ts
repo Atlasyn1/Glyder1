@@ -54,6 +54,11 @@ function sendError(res: express.Response, err: unknown, status = 400): void {
   res.status(status).json({ error: message });
 }
 
+// --- Health / Runtime Mode Probe ---
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, mode: 'server' });
+});
+
 // --- Projects ---
 app.get('/api/projects', (_req, res) => {
   try {
@@ -358,8 +363,8 @@ app.get('/api/download/desktop', (req, res) => {
     const rawOs = String(req.query.os || 'windows').toLowerCase();
     const targetOs: TargetOs = rawOs === 'macos' || rawOs === 'linux' ? rawOs : 'windows';
     const origin = `${req.protocol}://${req.get('host')}`;
-    const { buffer, filename } = buildDesktopArchive(targetOs, process.env.APP_URL || origin);
-    res.setHeader('Content-Type', 'application/gzip');
+    const { buffer, filename, mime } = buildDesktopArchive(targetOs, process.env.APP_URL || origin);
+    res.setHeader('Content-Type', mime);
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(buffer);
   } catch (err) {

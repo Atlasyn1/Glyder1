@@ -15,8 +15,41 @@ import type {
   SnapshotTrigger,
   TableSchema,
 } from '../types';
+import { localEngine } from './localEngine';
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+let modePromise: Promise<'server' | 'static'> | null = null;
+let detectedMode: 'server' | 'static' | null = null;
+
+export function getRuntimeMode(): 'server' | 'static' {
+  return detectedMode || 'server';
+}
+
+export function detectBackendMode(): Promise<'server' | 'static'> {
+  if (modePromise) return modePromise;
+  modePromise = (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 1400);
+      const res = await fetch('/api/health', { signal: controller.signal, cache: 'no-store' });
+      window.clearTimeout(timer);
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; mode?: string } | null;
+        if (data?.ok && data?.mode === 'server') {
+          detectedMode = 'server';
+          return 'server';
+        }
+      }
+    } catch {
+      // Static host or offline — fall through cleanly to browser engine
+    }
+    detectedMode = 'static';
+    return 'static';
+  })();
+  return modePromise;
+}
+
+async function serverRequest<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
     ...options,
@@ -28,179 +61,321 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return data as T;
 }
 
+async function withFallback<T>(
+  serverFn: () => Promise<T>,
+  staticFn: () => T | Promise<T>,
+): Promise<T> {
+  const mode = await detectBackendMode();
+  if (mode === 'static') return staticFn();
+  return serverFn();
+}
+
 export const api = {
-  listProjects: () => request<{ projects: ProjectMeta[] }>('/api/projects'),
+  listProjects: () =>
+    withFallback(
+      () => serverRequest<{ projects: ProjectMeta[] }>('/api/projects'),
+      () => localEngine.listProjects(),
+    ),
   createProject: (payload: { name: string; template: string; description?: string }) =>
-    request<{ project: ProjectMeta }>('/api/projects', { method: 'POST', body: JSON.stringify(payload) }),
+    withFallback(
+      () => serverRequest<{ project: ProjectMeta }>('/api/projects', { method: 'POST', body: JSON.stringify(payload) }),
+      () => localEngine.createProject(payload),
+    ),
   updateProjectMeta: (projectId: string, payload: Partial<ProjectMeta>) =>
-    request<{ project: ProjectMeta }>(`/api/projects/${encodeURIComponent(projectId)}/meta`, {
-      method: 'PATCH',
-      body: JSON.stringify(payload),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ project: ProjectMeta }>(`/api/projects/${encodeURIComponent(projectId)}/meta`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        }),
+      () => localEngine.updateProjectMeta(projectId, payload),
+    ),
 
   getFileTree: (projectId: string) =>
-    request<{ tree: FileNode[] }>(`/api/projects/${encodeURIComponent(projectId)}/tree`),
+    withFallback(
+      () => serverRequest<{ tree: FileNode[] }>(`/api/projects/${encodeURIComponent(projectId)}/tree`),
+      () => localEngine.getFileTree(projectId),
+    ),
   readFile: (projectId: string, path: string) =>
-    request<{ content: string; size: number; path: string }>(
-      `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(path)}`,
+    withFallback(
+      () =>
+        serverRequest<{ content: string; size: number; path: string }>(
+          `/api/projects/${encodeURIComponent(projectId)}/file?path=${encodeURIComponent(path)}`,
+        ),
+      () => localEngine.readFile(projectId, path),
     ),
   saveFile: (projectId: string, path: string, content: string) =>
-    request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/file`, {
-      method: 'PUT',
-      body: JSON.stringify({ path, content }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/file`, {
+          method: 'PUT',
+          body: JSON.stringify({ path, content }),
+        }),
+      () => localEngine.saveFile(projectId, path, content),
+    ),
   createEntry: (projectId: string, path: string, type: 'file' | 'directory') =>
-    request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/entry`, {
-      method: 'POST',
-      body: JSON.stringify({ path, type }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/entry`, {
+          method: 'POST',
+          body: JSON.stringify({ path, type }),
+        }),
+      () => localEngine.createEntry(projectId, path, type),
+    ),
   renameEntry: (projectId: string, oldPath: string, newPath: string) =>
-    request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/rename`, {
-      method: 'POST',
-      body: JSON.stringify({ oldPath, newPath }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ ok: boolean }>(`/api/projects/${encodeURIComponent(projectId)}/rename`, {
+          method: 'POST',
+          body: JSON.stringify({ oldPath, newPath }),
+        }),
+      () => localEngine.renameEntry(projectId, oldPath, newPath),
+    ),
   deleteEntry: (projectId: string, path: string) =>
-    request<{ ok: boolean }>(
-      `/api/projects/${encodeURIComponent(projectId)}/entry?path=${encodeURIComponent(path)}`,
-      { method: 'DELETE' },
+    withFallback(
+      () =>
+        serverRequest<{ ok: boolean }>(
+          `/api/projects/${encodeURIComponent(projectId)}/entry?path=${encodeURIComponent(path)}`,
+          { method: 'DELETE' },
+        ),
+      () => localEngine.deleteEntry(projectId, path),
     ),
   search: (projectId: string, q: string, regex = false, caseSensitive = false) =>
-    request<{ matches: SearchMatch[] }>(
-      `/api/projects/${encodeURIComponent(projectId)}/search?q=${encodeURIComponent(q)}&regex=${regex}&caseSensitive=${caseSensitive}`,
+    withFallback(
+      () =>
+        serverRequest<{ matches: SearchMatch[] }>(
+          `/api/projects/${encodeURIComponent(projectId)}/search?q=${encodeURIComponent(q)}&regex=${regex}&caseSensitive=${caseSensitive}`,
+        ),
+      () => localEngine.search(projectId, q, regex, caseSensitive),
     ),
   getDependencies: (projectId: string) =>
-    request<DependencyReport>(`/api/projects/${encodeURIComponent(projectId)}/dependencies`),
+    withFallback(
+      () => serverRequest<DependencyReport>(`/api/projects/${encodeURIComponent(projectId)}/dependencies`),
+      () => localEngine.getDependencies(projectId),
+    ),
 
-  getRuntimes: () => request<{ runtimes: RuntimeInfo[] }>('/api/runtimes'),
+  getRuntimes: () =>
+    withFallback(
+      () => serverRequest<{ runtimes: RuntimeInfo[] }>('/api/runtimes'),
+      () => localEngine.getRuntimes(),
+    ),
 
   runCommand: (projectId: string, command: string) =>
-    request<{
-      command: string;
-      stdout: string;
-      stderr: string;
-      exitCode: number | null;
-      durationMs: number;
-      parsedErrors: Array<{ file: string; line: number; column: number; message: string }>;
-    }>(`/api/projects/${encodeURIComponent(projectId)}/terminal/run`, {
-      method: 'POST',
-      body: JSON.stringify({ command }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{
+          command: string;
+          stdout: string;
+          stderr: string;
+          exitCode: number | null;
+          durationMs: number;
+          parsedErrors: Array<{ file: string; line: number; column: number; message: string }>;
+        }>(`/api/projects/${encodeURIComponent(projectId)}/terminal/run`, {
+          method: 'POST',
+          body: JSON.stringify({ command }),
+        }),
+      () => localEngine.runCommand(projectId, command),
+    ),
 
   runFile: (projectId: string, path: string) =>
-    request<{
-      language: string;
-      command: string;
-      installed: boolean;
-      stdout: string;
-      stderr: string;
-      exitCode: number | null;
-      durationMs: number;
-      installHint?: { windows: string; macos: string; linux: string };
-      parsedErrors: Array<{ file: string; line: number; column: number; message: string }>;
-      openPreview?: boolean;
-    }>(`/api/projects/${encodeURIComponent(projectId)}/run-file`, {
-      method: 'POST',
-      body: JSON.stringify({ path }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{
+          language: string;
+          command: string;
+          installed: boolean;
+          stdout: string;
+          stderr: string;
+          exitCode: number | null;
+          durationMs: number;
+          installHint?: { windows: string; macos: string; linux: string };
+          parsedErrors: Array<{ file: string; line: number; column: number; message: string }>;
+          openPreview?: boolean;
+        }>(`/api/projects/${encodeURIComponent(projectId)}/run-file`, {
+          method: 'POST',
+          body: JSON.stringify({ path }),
+        }),
+      () => localEngine.runFile(projectId, path),
+    ),
 
   gitStatus: (projectId: string) =>
-    request<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/status`),
+    withFallback(
+      () => serverRequest<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/status`),
+      () => localEngine.gitStatus(projectId),
+    ),
   gitInit: (projectId: string) =>
-    request<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/init`, { method: 'POST' }),
+    withFallback(
+      () => serverRequest<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/init`, { method: 'POST' }),
+      () => localEngine.gitInit(projectId),
+    ),
   gitStage: (projectId: string, path?: string) =>
-    request<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/stage`, {
-      method: 'POST',
-      body: JSON.stringify({ path }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/stage`, {
+          method: 'POST',
+          body: JSON.stringify({ path }),
+        }),
+      () => localEngine.gitStage(projectId, path),
+    ),
   gitUnstage: (projectId: string, path: string) =>
-    request<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/unstage`, {
-      method: 'POST',
-      body: JSON.stringify({ path }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/unstage`, {
+          method: 'POST',
+          body: JSON.stringify({ path }),
+        }),
+      () => localEngine.gitUnstage(projectId, path),
+    ),
   gitCommit: (projectId: string, message: string) =>
-    request<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/commit`, {
-      method: 'POST',
-      body: JSON.stringify({ message }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/commit`, {
+          method: 'POST',
+          body: JSON.stringify({ message }),
+        }),
+      () => localEngine.gitCommit(projectId, message),
+    ),
   gitBranch: (projectId: string, name: string, action: 'create' | 'checkout') =>
-    request<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/branch`, {
-      method: 'POST',
-      body: JSON.stringify({ name, action }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<GitOverview>(`/api/projects/${encodeURIComponent(projectId)}/git/branch`, {
+          method: 'POST',
+          body: JSON.stringify({ name, action }),
+        }),
+      () => localEngine.gitBranch(projectId, name, action),
+    ),
   gitDiff: (projectId: string, path: string, staged: boolean) =>
-    request<{ diff: string }>(
-      `/api/projects/${encodeURIComponent(projectId)}/git/diff?path=${encodeURIComponent(path)}&staged=${staged}`,
+    withFallback(
+      () =>
+        serverRequest<{ diff: string }>(
+          `/api/projects/${encodeURIComponent(projectId)}/git/diff?path=${encodeURIComponent(path)}&staged=${staged}`,
+        ),
+      () => localEngine.gitDiff(projectId, path),
     ),
 
   dbSchema: (projectId: string) =>
-    request<{ tables: TableSchema[] }>(`/api/projects/${encodeURIComponent(projectId)}/db/schema`),
+    withFallback(
+      () => serverRequest<{ tables: TableSchema[] }>(`/api/projects/${encodeURIComponent(projectId)}/db/schema`),
+      () => localEngine.dbSchema(projectId),
+    ),
   dbQuery: (projectId: string, sql: string, confirmDestructive = false) =>
-    request<QueryResult>(`/api/projects/${encodeURIComponent(projectId)}/db/query`, {
-      method: 'POST',
-      body: JSON.stringify({ sql, confirmDestructive }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<QueryResult>(`/api/projects/${encodeURIComponent(projectId)}/db/query`, {
+          method: 'POST',
+          body: JSON.stringify({ sql, confirmDestructive }),
+        }),
+      () => localEngine.dbQuery(projectId, sql, confirmDestructive),
+    ),
 
   proxyRequest: (payload: { url: string; method: string; headers?: Record<string, string>; body?: string }) =>
-    request<{
-      status: number;
-      statusText: string;
-      durationMs: number;
-      sizeBytes: number;
-      headers: Record<string, string>;
-      body: string;
-    }>('/api/proxy', { method: 'POST', body: JSON.stringify(payload) }),
+    withFallback(
+      () =>
+        serverRequest<{
+          status: number;
+          statusText: string;
+          durationMs: number;
+          sizeBytes: number;
+          headers: Record<string, string>;
+          body: string;
+        }>('/api/proxy', { method: 'POST', body: JSON.stringify(payload) }),
+      () => localEngine.proxyRequest(payload),
+    ),
 
   checkErrors: (projectId: string, path: string) =>
-    request<{
-      diagnostics: Array<{ file: string; line: number; column: number; severity: 'error' | 'warning'; message: string }>;
-    }>(`/api/projects/${encodeURIComponent(projectId)}/check-errors`, {
-      method: 'POST',
-      body: JSON.stringify({ path }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{
+          diagnostics: Array<{ file: string; line: number; column: number; severity: 'error' | 'warning'; message: string }>;
+        }>(`/api/projects/${encodeURIComponent(projectId)}/check-errors`, {
+          method: 'POST',
+          body: JSON.stringify({ path }),
+        }),
+      () => localEngine.checkErrors(projectId, path),
+    ),
 
   listSnapshots: (projectId: string) =>
-    request<{ snapshots: SnapshotSummary[] }>(`/api/projects/${encodeURIComponent(projectId)}/snapshots`),
+    withFallback(
+      () => serverRequest<{ snapshots: SnapshotSummary[] }>(`/api/projects/${encodeURIComponent(projectId)}/snapshots`),
+      () => localEngine.listSnapshots(projectId),
+    ),
   createSnapshot: (projectId: string, label?: string, trigger: SnapshotTrigger = 'manual') =>
-    request<{ snapshot: SnapshotSummary }>(`/api/projects/${encodeURIComponent(projectId)}/snapshots`, {
-      method: 'POST',
-      body: JSON.stringify({ label, trigger }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ snapshot: SnapshotSummary }>(`/api/projects/${encodeURIComponent(projectId)}/snapshots`, {
+          method: 'POST',
+          body: JSON.stringify({ label, trigger }),
+        }),
+      () => localEngine.createSnapshot(projectId, label, trigger),
+    ),
   getSnapshot: (projectId: string, snapshotId: string) =>
-    request<SnapshotDetail>(
-      `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}`,
+    withFallback(
+      () =>
+        serverRequest<SnapshotDetail>(
+          `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}`,
+        ),
+      () => localEngine.getSnapshot(projectId, snapshotId),
     ),
   restoreSnapshot: (projectId: string, snapshotId: string, path?: string) =>
-    request<{ restoredFiles: string[]; backupId: string }>(
-      `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
-      { method: 'POST', body: JSON.stringify({ path }) },
+    withFallback(
+      () =>
+        serverRequest<{ restoredFiles: string[]; backupId: string }>(
+          `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`,
+          { method: 'POST', body: JSON.stringify({ path }) },
+        ),
+      () => localEngine.restoreSnapshot(projectId, snapshotId, path),
     ),
   deleteSnapshot: (projectId: string, snapshotId: string) =>
-    request<{ ok: boolean }>(
-      `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}`,
-      { method: 'DELETE' },
+    withFallback(
+      () =>
+        serverRequest<{ ok: boolean }>(
+          `/api/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}`,
+          { method: 'DELETE' },
+        ),
+      () => localEngine.deleteSnapshot(projectId, snapshotId),
     ),
 
   searchPackages: (ecosystem: PackageEcosystem, q: string) =>
-    request<{ packages: RegistryPackage[] }>(
-      `/api/packages/search?ecosystem=${encodeURIComponent(ecosystem)}&q=${encodeURIComponent(q)}`,
+    withFallback(
+      () =>
+        serverRequest<{ packages: RegistryPackage[] }>(
+          `/api/packages/search?ecosystem=${encodeURIComponent(ecosystem)}&q=${encodeURIComponent(q)}`,
+        ),
+      () => localEngine.searchPackages(ecosystem, q),
     ),
   installPackage: (projectId: string, ecosystem: PackageEcosystem, name: string, dev = false) =>
-    request<{ stdout: string; stderr: string; exitCode: number; command: string }>(
-      `/api/projects/${encodeURIComponent(projectId)}/packages/install`,
-      { method: 'POST', body: JSON.stringify({ ecosystem, name, dev }) },
+    withFallback(
+      () =>
+        serverRequest<{ stdout: string; stderr: string; exitCode: number; command: string }>(
+          `/api/projects/${encodeURIComponent(projectId)}/packages/install`,
+          { method: 'POST', body: JSON.stringify({ ecosystem, name, dev }) },
+        ),
+      () => localEngine.installPackage(projectId, ecosystem, name, dev),
     ),
   uninstallPackage: (projectId: string, ecosystem: PackageEcosystem, name: string) =>
-    request<{ stdout: string; stderr: string; exitCode: number; command: string }>(
-      `/api/projects/${encodeURIComponent(projectId)}/packages/uninstall`,
-      { method: 'POST', body: JSON.stringify({ ecosystem, name }) },
+    withFallback(
+      () =>
+        serverRequest<{ stdout: string; stderr: string; exitCode: number; command: string }>(
+          `/api/projects/${encodeURIComponent(projectId)}/packages/uninstall`,
+          { method: 'POST', body: JSON.stringify({ ecosystem, name }) },
+        ),
+      () => localEngine.uninstallPackage(projectId, ecosystem, name),
     ),
 
-  aiStatus: () => request<{ hasServerGeminiKey: boolean }>('/api/ai/status'),
+  aiStatus: () =>
+    withFallback(
+      () => serverRequest<{ hasServerGeminiKey: boolean }>('/api/ai/status'),
+      () => localEngine.aiStatus(),
+    ),
   aiTest: (aiConfig: ByokAiConfig) =>
-    request<{ ok: boolean; provider: AiProviderId; model: string; message: string }>('/api/ai/test', {
-      method: 'POST',
-      body: JSON.stringify({ aiConfig }),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ ok: boolean; provider: AiProviderId; model: string; message: string }>('/api/ai/test', {
+          method: 'POST',
+          body: JSON.stringify({ aiConfig }),
+        }),
+      () => localEngine.aiTest(aiConfig),
+    ),
   aiAssist: (payload: {
     prompt: string;
     action?: string;
@@ -210,10 +385,14 @@ export const api = {
     diagnosticsSummary?: string;
     aiConfig?: ByokAiConfig;
   }) =>
-    request<{ text: string; model: string; provider: AiProviderId }>('/api/ai/assist', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ text: string; model: string; provider: AiProviderId }>('/api/ai/assist', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+      () => localEngine.aiAssist(payload),
+    ),
   aiAutoFix: (payload: {
     filePath: string;
     fileContent: string;
@@ -222,10 +401,14 @@ export const api = {
     errorLine?: number;
     aiConfig?: ByokAiConfig;
   }) =>
-    request<{ summary: string; patchedCode: string; model: string; provider: AiProviderId }>('/api/ai/autofix', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    withFallback(
+      () =>
+        serverRequest<{ summary: string; patchedCode: string; model: string; provider: AiProviderId }>('/api/ai/autofix', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+      () => localEngine.aiAutoFix(payload),
+    ),
 };
 
 export function detectLanguage(filePath: string): string {

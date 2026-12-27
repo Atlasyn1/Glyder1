@@ -1,0 +1,176 @@
+name: Build Glyder Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies & build Glyder IDE
+        run: |
+          npm install
+          npm run build
+
+      - name: Prepare Electron desktop wrapper (IDE-only)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path desktop-build/app | Out-Null
+          Copy-Item -Recurse -Force dist/* desktop-build/app/
+          @'
+          {
+            "name": "glyder-ide",
+            "productName": "Glyder IDE",
+            "version": "1.0.0",
+            "description": "Glyder IDE — Standalone Desktop Code Editor",
+            "main": "electron-main.cjs",
+            "scripts": {
+              "build:win": "electron-builder --win nsis portable"
+            },
+            "devDependencies": {
+              "electron": "^33.0.0",
+              "electron-builder": "^25.0.0"
+            },
+            "build": {
+              "appId": "dev.chord.glyder",
+              "productName": "Glyder IDE",
+              "directories": { "output": "dist-exe" },
+              "files": ["electron-main.cjs", "app/**/*", "package.json"],
+              "win": {
+                "target": [
+                  { "target": "nsis", "arch": ["x64"] },
+                  { "target": "portable", "arch": ["x64"] }
+                ],
+                "artifactName": "Glyder-${version}-${target}.${ext}"
+              },
+              "nsis": {
+                "oneClick": false,
+                "allowToChangeInstallationDirectory": true,
+                "createDesktopShortcut": true,
+                "shortcutName": "Glyder IDE"
+              }
+            }
+          }
+          '@ | Set-Content -Encoding UTF8 desktop-build/package.json
+
+          @'
+          const path = require('node:path');
+          const fs = require('node:fs');
+          const http = require('node:http');
+          const { app, BrowserWindow, Menu, shell } = require('electron');
+
+          const MIME = {
+            '.html': 'text/html; charset=utf-8',
+            '.js': 'text/javascript; charset=utf-8',
+            '.css': 'text/css; charset=utf-8',
+            '.json': 'application/json; charset=utf-8',
+            '.png': 'image/png',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.svg': 'image/svg+xml',
+            '.ico': 'image/x-icon',
+            '.woff2': 'font/woff2',
+          };
+
+          function startLocalStaticServer(appDir) {
+            return new Promise((resolve) => {
+              const server = http.createServer((req, res) => {
+                const reqPath = (req.url || '/').split('?')[0];
+                if (reqPath === '/api/health') {
+                  res.writeHead(404);
+                  res.end();
+                  return;
+                }
+                let filePath = path.join(appDir, reqPath === '/' ? 'index.html' : reqPath);
+                if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+                  filePath = path.join(appDir, 'index.html');
+                }
+                const ext = path.extname(filePath).toLowerCase();
+                res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+                fs.createReadStream(filePath).pipe(res);
+              });
+              server.listen(0, '127.0.0.1', () => {
+                const addr = server.address();
+                resolve({ server, url: `http://127.0.0.1:${addr.port}/?mode=ide` });
+              });
+            });
+          }
+
+          let activeServer = null;
+
+          async function createWindow() {
+            const appDir = path.join(__dirname, 'app');
+            const iconPath = path.join(appDir, 'assets', 'glyder-logo.png');
+            let targetUrl = process.env.GLYDER_URL;
+            if (!targetUrl && fs.existsSync(path.join(appDir, 'index.html'))) {
+              const srv = await startLocalStaticServer(appDir);
+              activeServer = srv.server;
+              targetUrl = srv.url;
+            }
+            const win = new BrowserWindow({
+              width: 1440,
+              height: 900,
+              minWidth: 960,
+              minHeight: 620,
+              title: 'Glyder IDE',
+              icon: fs.existsSync(iconPath) ? iconPath : undefined,
+              backgroundColor: '#0b1412',
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false,
+                sandbox: true,
+              },
+            });
+            win.loadURL(targetUrl || 'http://127.0.0.1:3000/?mode=ide');
+            win.webContents.setWindowOpenHandler(({ url }) => {
+              if (url.startsWith('https://') || url.startsWith('http://')) shell.openExternal(url);
+              return { action: 'deny' };
+            });
+            Menu.setApplicationMenu(
+              Menu.buildFromTemplate([
+                { label: 'Glyder', submenu: [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'quit' }] },
+                { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+                { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+              ])
+            );
+          }
+
+          app.whenReady().then(() => {
+            void createWindow();
+            app.on('activate', () => {
+              if (BrowserWindow.getAllWindows().length === 0) void createWindow();
+            });
+          });
+          app.on('window-all-closed', () => {
+            if (activeServer) activeServer.close();
+            if (process.platform !== 'darwin') app.quit();
+          });
+          '@ | Set-Content -Encoding UTF8 desktop-build/electron-main.cjs
+
+      - name: Build Windows Setup EXE & Portable EXE
+        working-directory: desktop-build
+        run: |
+          npm install
+          npm run build:win
+
+      - name: Upload Windows EXE Installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: Glyder-IDE-Windows-EXE
+          path: desktop-build/dist-exe/*.exe
+          if-no-files-found: error

@@ -16,6 +16,13 @@ interface CommandPaletteProps {
   onToggleTheme: () => void;
   onRunActive: () => void;
   onOpenFile: (path: string) => void;
+  onDownloadDesktop: () => void;
+  onToggleSidebar: () => void;
+  onMoveExplorer: () => void;
+  onMoveTerminal: () => void;
+  onToggleTerminal: () => void;
+  onResetLayout: () => void;
+  onGoToLine: () => void;
   filePaths: string[];
 }
 
@@ -26,6 +33,13 @@ export function CommandPalette({
   onToggleTheme,
   onRunActive,
   onOpenFile,
+  onDownloadDesktop,
+  onToggleSidebar,
+  onMoveExplorer,
+  onMoveTerminal,
+  onToggleTerminal,
+  onResetLayout,
+  onGoToLine,
   filePaths,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
@@ -50,17 +64,37 @@ export function CommandPalette({
     ];
 
     return [
-      { id: 'run', label: 'Run Active File / Project Tests', category: 'Command', run: onRunActive },
+      { id: 'run', label: 'Run Active File / Project', category: 'Command', run: onRunActive },
+      { id: 'goto', label: 'Go to Line (Ctrl+G)', category: 'Editor', run: onGoToLine },
+      { id: 'dl-win', label: 'Download Windows Desktop App (.zip / .exe builder)', category: 'Desktop', run: onDownloadDesktop },
+      { id: 'toggle-sidebar', label: 'Toggle Explorer Sidebar (Ctrl+B)', category: 'Layout', run: onToggleSidebar },
+      { id: 'move-explorer', label: 'Move Explorer Side (Left ↔ Right)', category: 'Layout', run: onMoveExplorer },
+      { id: 'toggle-terminal', label: 'Toggle Terminal Panel (Ctrl+`)', category: 'Layout', run: onToggleTerminal },
+      { id: 'move-terminal', label: 'Move Terminal Position (Bottom ↔ Right)', category: 'Layout', run: onMoveTerminal },
+      { id: 'reset-layout', label: 'Reset Workspace Layout', category: 'Layout', run: onResetLayout },
       { id: 'theme', label: 'Toggle Light / Dark Theme', category: 'Appearance', run: onToggleTheme },
       ...tools.map((t) => ({ id: `nav-${t.id}`, label: t.label, category: 'Workspace', run: () => onNavigate(t.id) })),
-      ...filePaths.slice(0, 40).map((p) => ({
+      ...filePaths.slice(0, 60).map((p) => ({
         id: `file-${p}`,
         label: p,
         category: 'File',
         run: () => onOpenFile(p),
       })),
     ];
-  }, [filePaths, onNavigate, onOpenFile, onRunActive, onToggleTheme]);
+  }, [
+    filePaths,
+    onDownloadDesktop,
+    onGoToLine,
+    onMoveExplorer,
+    onMoveTerminal,
+    onNavigate,
+    onOpenFile,
+    onResetLayout,
+    onRunActive,
+    onToggleSidebar,
+    onToggleTerminal,
+    onToggleTheme,
+  ]);
 
   if (!open) return null;
 
@@ -91,7 +125,7 @@ export function CommandPalette({
                 onClose();
               }
             }}
-            placeholder="Search commands, modules, or project files..."
+            placeholder="Search commands, layout actions, or project files..."
             className="flex-1 bg-transparent text-sm text-[#0f1f1b] dark:text-[#e6f2ef] focus:outline-none"
           />
           <button
@@ -106,7 +140,7 @@ export function CommandPalette({
           {filtered.length === 0 ? (
             <p className="p-4 text-xs text-[#4e635d]">No matching commands or files.</p>
           ) : (
-            filtered.slice(0, 30).map((action) => (
+            filtered.slice(0, 35).map((action) => (
               <button
                 key={action.id}
                 onClick={() => {

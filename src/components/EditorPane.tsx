@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import CodeMirror, { type ReactCodeMirrorRef } from '@uiw/react-codemirror';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { javascript } from '@codemirror/lang-javascript';
@@ -13,9 +13,22 @@ import { cpp } from '@codemirror/lang-cpp';
 import { rust } from '@codemirror/lang-rust';
 import { php } from '@codemirror/lang-php';
 import { xml } from '@codemirror/lang-xml';
-import { EditorView, gutter, GutterMarker } from '@codemirror/view';
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from '@codemirror/search';
+import { EditorView, gutter, GutterMarker, keymap } from '@codemirror/view';
 import { StateEffect, StateField, RangeSet } from '@codemirror/state';
-import { Check, Columns2, FileCode2, Save, ShieldCheck, Wand2, X } from 'lucide-react';
+import {
+  Check,
+  Columns2,
+  Copy,
+  Download,
+  FileCode2,
+  ListTree,
+  Save,
+  Search,
+  ShieldCheck,
+  Wand2,
+  X,
+} from 'lucide-react';
 import type { AutoFixProposal, EditorSettings, OpenTab } from '../types';
 
 const toggleBreakpointEffect = StateEffect.define<{ pos: number; on: boolean }>();
@@ -116,6 +129,49 @@ function getLanguageExtension(lang: string) {
   }
 }
 
+interface OutlineSymbol {
+  label: string;
+  line: number;
+  kind: 'fn' | 'class' | 'heading' | 'rule';
+}
+
+function extractOutline(content: string, language: string): OutlineSymbol[] {
+  const symbols: OutlineSymbol[] = [];
+  const lines = content.split(/\r?\n/);
+  lines.forEach((line, idx) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    if (language === 'markdown') {
+      const m = trimmed.match(/^(#{1,4})\s+(.+)/);
+      if (m) symbols.push({ label: m[2].slice(0, 32), line: idx + 1, kind: 'heading' });
+      return;
+    }
+    if (language === 'css') {
+      const m = trimmed.match(/^([.#a-zA-Z][\w\s.,>:-]{0,30})\s*\{$/);
+      if (m) symbols.push({ label: m[1].trim(), line: idx + 1, kind: 'rule' });
+      return;
+    }
+    if (language === 'html') {
+      const m = trimmed.match(/<[a-zA-Z][^>]*\bid=["']([^"']+)["']/);
+      if (m) symbols.push({ label: `#${m[1]}`, line: idx + 1, kind: 'rule' });
+      return;
+    }
+    const fnMatch =
+      trimmed.match(/^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+([a-zA-Z_$][\w$]*)/) ||
+      trimmed.match(/^(?:export\s+)?const\s+([a-zA-Z_$][\w$]*)\s*=\s*(?:async\s*)?\(/) ||
+      trimmed.match(/^def\s+([a-zA-Z_][\w]*)\s*\(/);
+    if (fnMatch) {
+      symbols.push({ label: `${fnMatch[1]}()`, line: idx + 1, kind: 'fn' });
+      return;
+    }
+    const classMatch = trimmed.match(/^(?:export\s+)?(?:default\s+)?(?:class|interface|type)\s+([a-zA-Z_$][\w$]*)/);
+    if (classMatch) {
+      symbols.push({ label: classMatch[1], line: idx + 1, kind: 'class' });
+    }
+  });
+  return symbols.slice(0, 60);
+}
+
 interface EditorPaneProps {
   tabs: OpenTab[];
   activePath: string | null;
@@ -128,6 +184,10 @@ interface EditorPaneProps {
   onCheckErrors?: (path: string) => void;
   onSelectTab: (path: string) => void;
   onCloseTab: (path: string) => void;
+  onCloseOtherTabs?: (path: string) => void;
+  onCloseAllTabs?: () => void;
+  onReorderTabs?: (fromPath: string, toPath: string) => void;
+  onDownloadFile?: (path: string) => void;
   onChangeContent: (path: string, content: string) => void;
   onSaveFile: (path: string) => void;
   onToggleSplit: () => void;
@@ -149,6 +209,10 @@ export function EditorPane({
   onCheckErrors,
   onSelectTab,
   onCloseTab,
+  onCloseOtherTabs,
+  onCloseAllTabs,
+  onReorderTabs,
+  onDownloadFile,
   onChangeContent,
   onSaveFile,
   onToggleSplit,
@@ -157,22 +221,33 @@ export function EditorPane({
   onQuickCreate,
 }: EditorPaneProps) {
   const editorRef = useRef<ReactCodeMirrorRef>(null);
+  const [showOutline, setShowOutline] = useState(settings.showMinimapHints);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const [copiedPath, setCopiedPath] = useState(false);
+
   const activeTab = tabs.find((t) => t.path === activePath) || null;
   const splitTab = splitPath ? tabs.find((t) => t.path === splitPath) || null : null;
 
+  const outline = useMemo(
+    () => (activeTab && showOutline ? extractOutline(activeTab.content, activeTab.language) : []),
+    [activeTab?.content, activeTab?.language, showOutline],
+  );
+
+  const jumpToLine = (line: number) => {
+    const view = editorRef.current?.view;
+    if (!view) return;
+    const clampedLine = Math.max(1, Math.min(line, view.state.doc.lines));
+    const lineInfo = view.state.doc.line(clampedLine);
+    view.dispatch({
+      selection: { anchor: lineInfo.from, head: lineInfo.to },
+      effects: EditorView.scrollIntoView(lineInfo.from, { y: 'center' }),
+    });
+    view.focus();
+  };
+
   useEffect(() => {
     if (!jumpTarget || !activeTab || jumpTarget.path !== activeTab.path) return;
-    const timer = window.setTimeout(() => {
-      const view = editorRef.current?.view;
-      if (!view) return;
-      const clampedLine = Math.max(1, Math.min(jumpTarget.line, view.state.doc.lines));
-      const lineInfo = view.state.doc.line(clampedLine);
-      view.dispatch({
-        selection: { anchor: lineInfo.from, head: lineInfo.to },
-        effects: EditorView.scrollIntoView(lineInfo.from, { y: 'center' }),
-      });
-      view.focus();
-    }, 60);
+    const timer = window.setTimeout(() => jumpToLine(jumpTarget.line), 60);
     return () => window.clearTimeout(timer);
   }, [jumpTarget?.nonce, jumpTarget?.path, jumpTarget?.line, activeTab?.path]);
 
@@ -197,6 +272,9 @@ export function EditorPane({
     return [
       getLanguageExtension(activeTab.language),
       createBreakpointExtension(activeTab.path, onToggleBreakpoint),
+      search({ top: true }),
+      highlightSelectionMatches(),
+      keymap.of(searchKeymap),
       ...(settings.wordWrap ? [EditorView.lineWrapping] : []),
     ];
   }, [activeTab?.language, activeTab?.path, settings.wordWrap, onToggleBreakpoint]);
@@ -205,6 +283,8 @@ export function EditorPane({
     if (!splitTab) return [];
     return [
       getLanguageExtension(splitTab.language),
+      search({ top: true }),
+      highlightSelectionMatches(),
       ...(settings.wordWrap ? [EditorView.lineWrapping] : []),
     ];
   }, [splitTab?.language, settings.wordWrap]);
@@ -216,26 +296,24 @@ export function EditorPane({
           <FileCode2 className="w-6 h-6 text-[#0f766e] dark:text-[#14b8a6]" />
         </div>
         <h2 className="text-lg font-semibold text-[#0f1f1b] dark:text-[#e6f2ef] mb-1">
-          Glyder Workspace
+          Glyder IDE
         </h2>
         <p className="text-sm text-[#4e635d] dark:text-[#8aa39c] max-w-md mb-6">
-          Select a file from the Explorer or create a new file to start editing. Press Ctrl/Cmd+K anytime to open the Command Palette.
+          Select a file from Explorer or create a new file to start coding. Shortcuts: Ctrl+K Palette · Ctrl+B Sidebar · Ctrl+` Terminal · Ctrl+F Find · Ctrl+G Go to Line.
         </p>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onQuickCreate}
-            className="px-4 py-2 text-xs font-medium rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            New File
-          </button>
-        </div>
+        <button
+          onClick={onQuickCreate}
+          className="px-4 py-2 text-xs font-medium rounded-md bg-[#0f766e] hover:bg-[#0d625b] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          New File
+        </button>
       </div>
     );
   }
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-white dark:bg-[#0b1412]">
-      {/* Tab bar */}
+      {/* Tab bar with Drag & Drop reordering */}
       <div className="h-9 flex items-center justify-between border-b border-[#d5e1dc] dark:border-[#213832] bg-[#ebf2ef] dark:bg-[#101c19] overflow-hidden">
         <div className="flex items-center overflow-x-auto min-w-0 h-full">
           {tabs.map((tab) => {
@@ -245,8 +323,20 @@ export function EditorPane({
             return (
               <div
                 key={tab.path}
+                draggable
+                onDragStart={() => setDragPath(tab.path)}
+                onDragOver={(e) => {
+                  if (dragPath && dragPath !== tab.path) e.preventDefault();
+                }}
+                onDrop={() => {
+                  if (dragPath && dragPath !== tab.path) {
+                    onReorderTabs?.(dragPath, tab.path);
+                  }
+                  setDragPath(null);
+                }}
+                onDragEnd={() => setDragPath(null)}
                 onClick={() => onSelectTab(tab.path)}
-                title={tab.path}
+                title={`${tab.path} (drag to reorder)`}
                 className={`group h-full flex items-center gap-2 px-3 text-xs border-r border-[#d5e1dc] dark:border-[#213832] cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                   isActive
                     ? 'bg-white dark:bg-[#0b1412] text-[#0f1f1b] dark:text-[#e6f2ef] font-medium'
@@ -275,7 +365,28 @@ export function EditorPane({
           })}
         </div>
 
-        <div className="flex items-center gap-1 px-2 shrink-0">
+        <div className="flex items-center gap-0.5 px-2 shrink-0">
+          <button
+            onClick={() => {
+              const view = editorRef.current?.view;
+              if (view) openSearchPanel(view);
+            }}
+            title="Find & Replace in file (Ctrl+F)"
+            className="p-1.5 rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setShowOutline((v) => !v)}
+            title="Toggle Code Outline panel"
+            className={`p-1.5 rounded transition-colors cursor-pointer ${
+              showOutline
+                ? 'bg-[#0f766e]/15 text-[#0f766e] dark:text-[#2dd4bf]'
+                : 'text-[#4e635d] dark:text-[#8aa39c] hover:bg-[#d5e1dc] dark:hover:bg-[#213832]'
+            }`}
+          >
+            <ListTree className="w-3.5 h-3.5" />
+          </button>
           {onCheckErrors && (
             <button
               onClick={() => onCheckErrors(activeTab.path)}
@@ -283,10 +394,10 @@ export function EditorPane({
               className="flex items-center gap-1 px-2 py-1 text-xs rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f1f1b] dark:hover:text-[#e6f2ef] cursor-pointer whitespace-nowrap shrink-0"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              Check
+              <span className="hidden sm:inline">Check</span>
             </button>
           )}
-          {(activeTab.language === 'json' || activeTab.language === 'javascript' || activeTab.language === 'css' || activeTab.language === 'html') && (
+          {(activeTab.language === 'json' || activeTab.language === 'javascript' || activeTab.language === 'css' || activeTab.language === 'html' || activeTab.language === 'jsx' || activeTab.language === 'typescript' || activeTab.language === 'tsx') && (
             <button
               onClick={() => {
                 if (activeTab.language === 'json') {
@@ -294,7 +405,7 @@ export function EditorPane({
                     const formatted = JSON.stringify(JSON.parse(activeTab.content), null, settings.tabSize);
                     onChangeContent(activeTab.path, formatted);
                   } catch {
-                    // Leave untouched if JSON is currently invalid
+                    // Leave untouched if invalid
                   }
                 } else {
                   const formatted = activeTab.content
@@ -308,13 +419,22 @@ export function EditorPane({
               className="flex items-center gap-1 px-2 py-1 text-xs rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] hover:text-[#0f1f1b] dark:hover:text-[#e6f2ef] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Wand2 className="w-3.5 h-3.5" />
-              Format
+              <span className="hidden md:inline">Format</span>
+            </button>
+          )}
+          {onDownloadFile && (
+            <button
+              onClick={() => onDownloadFile(activeTab.path)}
+              title="Download active file"
+              className="p-1.5 rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#4e635d] dark:text-[#8aa39c] cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
             </button>
           )}
           {activeTab.content !== activeTab.savedContent && (
             <button
               onClick={() => onSaveFile(activeTab.path)}
-              title="Save file (Cmd/Ctrl+S)"
+              title="Save file (Ctrl+S)"
               className="flex items-center gap-1 px-2 py-1 text-xs rounded hover:bg-[#d5e1dc] dark:hover:bg-[#213832] text-[#0f766e] dark:text-[#2dd4bf] cursor-pointer whitespace-nowrap shrink-0"
             >
               <Save className="w-3.5 h-3.5" />
@@ -335,9 +455,9 @@ export function EditorPane({
         </div>
       </div>
 
-      {/* Breadcrumb bar */}
-      <div className="h-6 px-3 flex items-center justify-between text-[11px] text-[#4e635d] dark:text-[#8aa39c] border-b border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#0b1412] shrink-0">
-        <div className="flex items-center gap-1.5 truncate font-mono">
+      {/* Breadcrumb bar + quick tab actions */}
+      <div className="h-6 px-3 flex items-center justify-between gap-2 text-[11px] text-[#4e635d] dark:text-[#8aa39c] border-b border-[#d5e1dc] dark:border-[#213832] bg-white dark:bg-[#0b1412] shrink-0">
+        <div className="flex items-center gap-1.5 truncate font-mono min-w-0">
           {activeTab.path.split('/').map((part, idx, arr) => (
             <span key={`${part}-${idx}`} className="flex items-center gap-1.5">
               <span className={idx === arr.length - 1 ? 'text-[#0f1f1b] dark:text-[#e6f2ef]' : ''}>
@@ -346,11 +466,36 @@ export function EditorPane({
               {idx < arr.length - 1 && <span>/</span>}
             </span>
           ))}
+          <button
+            onClick={() => {
+              void navigator.clipboard?.writeText(activeTab.path);
+              setCopiedPath(true);
+              window.setTimeout(() => setCopiedPath(false), 1500);
+            }}
+            title="Copy relative file path"
+            className="ml-1 hover:text-[#0f1f1b] dark:hover:text-[#e6f2ef] cursor-pointer"
+          >
+            {copiedPath ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+          </button>
         </div>
         <div className="flex items-center gap-2 shrink-0 tabular-nums">
+          {tabs.length > 1 && onCloseOtherTabs && (
+            <button
+              onClick={() => onCloseOtherTabs(activeTab.path)}
+              className="hidden sm:inline hover:text-[#0f1f1b] dark:hover:text-[#e6f2ef] cursor-pointer"
+            >
+              Close others
+            </button>
+          )}
+          {tabs.length > 1 && onCloseAllTabs && (
+            <button
+              onClick={onCloseAllTabs}
+              className="hidden md:inline hover:text-[#0f1f1b] dark:hover:text-[#e6f2ef] cursor-pointer"
+            >
+              Close all
+            </button>
+          )}
           <span>{activeTab.language}</span>
-          <span aria-hidden="true">·</span>
-          <span>Click gutter to set breakpoint</span>
         </div>
       </div>
 
@@ -403,7 +548,7 @@ export function EditorPane({
         </div>
       )}
 
-      {/* Code editors */}
+      {/* Code editors + optional Outline strip */}
       <div className="flex-1 flex min-h-0 min-w-0 divide-x divide-[#d5e1dc] dark:divide-[#213832]">
         <div className="flex-1 min-w-0 min-h-0 overflow-hidden">
           <CodeMirror
@@ -459,6 +604,35 @@ export function EditorPane({
                 }}
                 onChange={(val) => onChangeContent(splitTab.path, val)}
               />
+            </div>
+          </div>
+        )}
+
+        {showOutline && (
+          <div className="hidden md:flex w-44 flex-col bg-[#f7faf8] dark:bg-[#0e1715] shrink-0 overflow-hidden">
+            <div className="h-7 px-2.5 flex items-center justify-between border-b border-[#d5e1dc] dark:border-[#213832] text-[11px] font-semibold text-[#4e635d] dark:text-[#8aa39c] shrink-0">
+              <span>Outline</span>
+              <span className="font-mono">{outline.length}</span>
+            </div>
+            <div className="flex-1 overflow-y-auto py-1">
+              {outline.length === 0 ? (
+                <p className="px-2.5 py-2 text-[11px] text-[#4e635d] dark:text-[#8aa39c]">
+                  No symbols detected
+                </p>
+              ) : (
+                outline.map((sym, idx) => (
+                  <button
+                    key={`${sym.label}-${sym.line}-${idx}`}
+                    onClick={() => jumpToLine(sym.line)}
+                    className="w-full px-2.5 py-1 flex items-center justify-between gap-2 text-left text-[11px] font-mono text-[#374151] dark:text-[#c8ddd7] hover:bg-[#ebf2ef] dark:hover:bg-[#162622] cursor-pointer"
+                  >
+                    <span className="truncate">{sym.label}</span>
+                    <span className="text-[10px] text-[#4e635d] dark:text-[#8aa39c] shrink-0 tabular-nums">
+                      :{sym.line}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         )}
